@@ -11,6 +11,11 @@
         android:layout_width="match_parent"
         android:layout_height="48dp" />
 
+    <View
+        android:id="@+id/divider_top"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
+
     <LinearLayout
         android:id="@+id/tab_row"
         android:layout_width="match_parent"
@@ -42,6 +47,11 @@
             android:padding="9dp"
             android:src="@drawable/ic_open" />
     </LinearLayout>
+
+    <View
+        android:id="@+id/divider_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
 
     <LinearLayout
         android:id="@+id/find_bar"
@@ -80,6 +90,7 @@
 
             <TextView
                 android:id="@+id/find_prev"
+                android:layout_margin="2dp"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -88,6 +99,7 @@
 
             <TextView
                 android:id="@+id/find_next"
+                android:layout_margin="2dp"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -96,6 +108,7 @@
 
             <TextView
                 android:id="@+id/find_close"
+                android:layout_margin="2dp"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -123,6 +136,7 @@
 
             <TextView
                 android:id="@+id/find_replace"
+                android:layout_margin="2dp"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -133,6 +147,7 @@
 
             <TextView
                 android:id="@+id/find_replace_all"
+                android:layout_margin="2dp"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -143,6 +158,7 @@
 
             <TextView
                 android:id="@+id/find_case"
+                android:layout_margin="2dp"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -151,6 +167,7 @@
 
             <TextView
                 android:id="@+id/find_regex"
+                android:layout_margin="2dp"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:gravity="center"
@@ -268,72 +285,12 @@
                 android:visibility="gone">
 
                 <LinearLayout
+                    android:id="@+id/welcome_content"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:padding="28dp">
-
-                    <TextView
-                        android:id="@+id/welcome_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="40dp"
-                        android:text="CodePad"
-                        android:textSize="30sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/welcome_sub"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="28dp"
-                        android:text="Open a file or a folder to start"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/w_new"
-                        android:layout_width="240dp"
-                        android:layout_height="46dp"
-                        android:layout_marginBottom="10dp"
-                        android:gravity="center"
-                        android:text="New file"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/w_open"
-                        android:layout_width="240dp"
-                        android:layout_height="46dp"
-                        android:layout_marginBottom="10dp"
-                        android:gravity="center"
-                        android:text="Open file…"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/w_folder"
-                        android:layout_width="240dp"
-                        android:layout_height="46dp"
-                        android:gravity="center"
-                        android:text="Open folder…"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/w_recent_header"
-                        android:layout_width="240dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="30dp"
-                        android:paddingBottom="6dp"
-                        android:text="RECENT"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <LinearLayout
-                        android:id="@+id/w_recent"
-                        android:layout_width="240dp"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                </LinearLayout>
+                    android:paddingBottom="32dp" />
             </ScrollView>
 
             <LinearLayout
@@ -348,95 +305,86 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="12dp">
+                    android:paddingStart="14dp"
+                    android:paddingEnd="4dp">
 
                     <TextView
                         android:id="@+id/explorer_title"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:maxLines="1"
-                        android:text="EXPLORER"
-                        android:textSize="12sp"
+                        android:text="Explorer"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <ImageView
                         android:id="@+id/ex_new_file"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="+File"
-                        android:textSize="13sp" />
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:contentDescription="New file"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_file_add" />
 
-                    <TextView
+                    <ImageView
                         android:id="@+id/ex_new_folder"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="+Folder"
-                        android:textSize="13sp" />
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:contentDescription="New folder"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_folder_add" />
 
-                    <TextView
+                    <ImageView
                         android:id="@+id/ex_refresh"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="↻"
-                        android:textSize="17sp" />
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:contentDescription="Refresh"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_refresh" />
 
-                    <TextView
-                        android:id="@+id/ex_open"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="12dp"
-                        android:text="Open"
-                        android:textSize="13sp" />
+                    <ImageView
+                        android:id="@+id/ex_more"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:contentDescription="Workspace menu"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_more" />
                 </LinearLayout>
+
+                <EditText
+                    android:id="@+id/explorer_filter"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_marginBottom="8dp"
+                    android:hint="Filter files"
+                    android:imeOptions="flagNoExtractUi"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textNoSuggestions"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:id="@+id/explorer_empty"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="24dp">
-
-                    <TextView
-                        android:id="@+id/ex_empty_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="14dp"
-                        android:text="No folder opened"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/ex_empty_open"
-                        android:layout_width="200dp"
-                        android:layout_height="44dp"
-                        android:gravity="center"
-                        android:text="Open folder…"
-                        android:textSize="14sp" />
-                </LinearLayout>
+                    android:orientation="vertical" />
 
                 <ListView
                     android:id="@+id/explorer_list"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
-                    android:divider="@null" />
+                    android:divider="@null"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp" />
             </LinearLayout>
         </FrameLayout>
 
@@ -483,6 +431,16 @@
                 android:textSize="15sp" />
 
             <TextView
+                android:id="@+id/output_copy"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="Copy"
+                android:textSize="12sp" />
+
+            <TextView
                 android:id="@+id/output_clear"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
@@ -518,6 +476,11 @@
         </ScrollView>
     </LinearLayout>
 
+    <View
+        android:id="@+id/divider_sym"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
+
     <HorizontalScrollView
         android:id="@+id/symbol_scroll"
         android:layout_width="match_parent"
@@ -531,14 +494,19 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
+    <View
+        android:id="@+id/divider_status"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
+
     <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
-        android:layout_height="24dp"
+        android:layout_height="28dp"
         android:ellipsize="end"
         android:gravity="center_vertical"
         android:maxLines="1"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:textSize="11sp" />
+        android:textSize="12sp" />
 </LinearLayout>

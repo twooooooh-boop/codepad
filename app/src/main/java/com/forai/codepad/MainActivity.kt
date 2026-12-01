@@ -25,6 +25,7 @@ import android.text.TextWatcher
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ArrayAdapter
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.BaseAdapter
@@ -311,7 +312,7 @@ class MainActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_W -> { active?.let { closeDoc(it) }; return true }
                 KeyEvent.KEYCODE_G -> { if (active == null) return true; gotoLine(); return true }
                 KeyEvent.KEYCODE_ENTER -> { runActive(); return true }
-                KeyEvent.KEYCODE_P -> { if (e.isShiftPressed) { showPalette(); return true } }
+                KeyEvent.KEYCODE_P -> { if (e.isShiftPressed) showPalette() else explorer.quickOpen(); return true }
                 KeyEvent.KEYCODE_D -> { if (active == null) return true; editor.duplicateLines(); return true }
                 KeyEvent.KEYCODE_SLASH -> { toggleComment(); return true }
             }
@@ -322,9 +323,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ settings / theme
 
     private fun applySettings() {
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        edTheme = Themes.byName(cfg.theme) ?: if (night) Themes.all[0] else Themes.all[4]
+        edTheme = Ui.resolveTheme(this)
         val cur = active
         if (cur != null && cur.forceWrap) {
             if (!editor.wordWrap) editor.wordWrap = true
@@ -355,40 +354,47 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyTheme() {
         val t = edTheme
+        Ui.syncNightMode(t)
         root.setBackgroundColor(t.bar)
         toolbar.setBackgroundColor(t.bar)
         tabs.setBackgroundColor(t.bar)
         tabs.setSelectedTabIndicatorColor(t.accent)
-        status.setBackgroundColor(t.bar)
-        status.setTextColor((t.barFg and 0x00FFFFFF) or (0xB0 shl 24))
-        symbolScroll.setBackgroundColor(t.gutterBg)
         tabRow.setBackgroundColor(t.bar)
+        val line = Ui.alpha(t.barFg, 0x26)
+        findViewById<View>(R.id.divider_top).setBackgroundColor(line)
+        findViewById<View>(R.id.divider_tabs).setBackgroundColor(line)
+        findViewById<View>(R.id.divider_sym).setBackgroundColor(line)
+        findViewById<View>(R.id.divider_status).setBackgroundColor(line)
+        status.setBackgroundColor(t.bar)
+        status.setTextColor(Ui.alpha(t.barFg, 0xB0))
+        symbolScroll.setBackgroundColor(t.gutterBg)
+        for (v in symbolViews) {
+            v.setTextColor(t.fg)
+            v.background = Ui.rounded(this, t.bar, 8)
+        }
+        btnNew.setColorFilter(t.barFg)
+        btnOpen.setColorFilter(t.barFg)
         welcomePanel.setBackgroundColor(t.bg)
-        welcomeTitle.setTextColor(t.fg)
-        welcomeSub.setTextColor((t.fg and 0x00FFFFFF) or 0x99000000.toInt())
-        welcomeRecentHeader.setTextColor((t.fg and 0x00FFFFFF) or 0x88000000.toInt())
-        for ((i, b) in welcomeButtons.withIndex()) styleButton(b, i == 0)
-        styleButton(findViewById(R.id.ex_empty_open), true)
-        findViewById<TextView>(R.id.ex_empty_text).setTextColor(t.barFg)
         explorer.applyTheme(t)
         viewerPanel.setBackgroundColor(t.bg)
         viewerBar.setBackgroundColor(t.bar)
         viewerInfo.setTextColor(t.barFg)
         for (b2 in viewerButtons) b2.setTextColor(t.barFg)
         viewer.setTheme(t)
-        refreshWelcomeRecent()
-        btnNew.setColorFilter(t.barFg)
-        btnOpen.setColorFilter(t.barFg)
         outputPanel.setBackgroundColor(t.gutterBg)
         outputText.setTextColor(t.fg)
         outputTitle.setTextColor(t.barFg)
         for (v in outputButtons) v.setTextColor(t.barFg)
-        for (v in symbolViews) v.setTextColor(t.fg)
         findBar.setBackgroundColor(t.bar)
-        for (v in findViews) v.setTextColor(t.barFg)
+        for ((i, v) in findViews.withIndex()) {
+            v.setTextColor(t.barFg)
+            if (i != 0) v.background = Ui.rounded(this, Ui.alpha(t.barFg, 0x1E), 8)
+        }
         for (v in findInputs) {
             v.setTextColor(t.barFg)
-            v.setHintTextColor((t.barFg and 0x00FFFFFF) or (0x80 shl 24))
+            v.setHintTextColor(Ui.alpha(t.barFg, 0x80))
+            v.background = Ui.rounded(this, t.bg, 8, Ui.alpha(t.barFg, 0x33), 1)
+            v.setPadding(dp(10), 0, dp(10), 0)
         }
         val menu = toolbar.menu
         for (i in 0 until menu.size()) {
@@ -400,16 +406,12 @@ class MainActivity : AppCompatActivity() {
                 mi.icon = d
             }
         }
-        val oi = toolbar.overflowIcon
-        if (oi != null) {
-            val d = oi.mutate()
-            d.setTint(t.barFg)
-            toolbar.overflowIcon = d
-        }
+        toolbar.setTitleTextColor(t.barFg)
         editor.edTheme = t
         val wic = WindowCompat.getInsetsController(window, root)
         wic.isAppearanceLightStatusBars = t.isLight
         wic.isAppearanceLightNavigationBars = t.isLight
+        renderStart()
         refreshTabs()
         updateUndoRedo()
     }
@@ -431,19 +433,19 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ symbol bar
 
     private fun setupSymbols() {
-        val tv = TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-        for (s in symbols) {
+        for (sym in symbols) {
             val b = TextView(this)
-            b.text = s
+            b.text = sym
             b.gravity = Gravity.CENTER
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (s == "TAB") 13f else 17f)
-            b.minWidth = dp(if (s == "TAB") 52 else 40)
-            b.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40))
-            b.setPadding(dp(6), 0, dp(6), 0)
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (sym == "TAB") 13f else 16f)
+            b.minWidth = dp(if (sym == "TAB") 50 else 38)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+            b.layoutParams = lp
+            b.setPadding(dp(8), 0, dp(8), 0)
             b.isClickable = true
-            if (tv.resourceId != 0) b.setBackgroundResource(tv.resourceId)
-            b.setOnClickListener { onSymbol(s) }
+            b.foreground = Ui.ripple(this)
+            b.setOnClickListener { onSymbol(sym) }
             symbolRow.addView(b)
             symbolViews.add(b)
         }
@@ -495,7 +497,8 @@ class MainActivity : AppCompatActivity() {
             return true
         }
         when (id) {
-            R.id.m_open -> openLauncher.launch(arrayOf("*/*"))
+            R.id.m_open -> showOpenSheet()
+            R.id.m_quick_open -> explorer.quickOpen()
             R.id.m_save -> saveActive()
             R.id.m_undo -> editor.undo()
             R.id.m_redo -> editor.redo()
@@ -677,6 +680,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showInEditor(d: Doc) {
+        explorer.setCurrent(d.uri)
         if (d.viewer) {
             showViewer(d)
             return
@@ -956,6 +960,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun updateDrawState(ds: TextPaint) {
                 ds.isUnderlineText = false
+                ds.color = edTheme.accent
             }
         }, st, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
@@ -976,15 +981,16 @@ class MainActivity : AppCompatActivity() {
         val col = off - editor.lineStart(off) + 1
         val sel = abs(editor.selectionEnd - editor.selectionStart)
         val sb = SpannableStringBuilder()
+        val sep = "   ·   "
         statusLink(sb, "Ln " + line + ", Col " + col) { gotoLine() }
-        if (sel > 0) sb.append(" (").append(sel.toString()).append(" sel)")
-        sb.append("   ").append(editor.buffer.length.toString()).append(" chars   ")
+        if (sel > 0) sb.append("  (").append(sel.toString()).append(" sel)")
+        sb.append(sep)
         statusLink(sb, if (editor.useSpaces) "Spaces: " + editor.tabSize else "Tabs") { pickIndentation() }
-        sb.append("   ")
+        sb.append(sep)
         statusLink(sb, d.charset + (if (d.bom) "+BOM" else "")) { pickEncoding() }
-        sb.append("   ")
+        sb.append(sep)
         statusLink(sb, if (d.crlf) "CRLF" else "LF") { pickLineEnding() }
-        sb.append("   ")
+        sb.append(sep)
         statusLink(sb, d.lang.name) { pickLanguage() }
         status.text = sb
     }
@@ -1096,11 +1102,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var explorer: Explorer
     private lateinit var editorArea: View
     private lateinit var welcomePanel: View
-    private lateinit var welcomeTitle: TextView
-    private lateinit var welcomeSub: TextView
-    private lateinit var welcomeRecentHeader: TextView
-    private lateinit var welcomeRecent: LinearLayout
-    private var welcomeButtons: List<TextView> = emptyList()
+    private lateinit var welcomeContent: LinearLayout
 
     private val folderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -1110,55 +1112,45 @@ class MainActivity : AppCompatActivity() {
     private fun setupUi2() {
         editorArea = findViewById(R.id.editor_area)
         welcomePanel = findViewById(R.id.welcome_panel)
-        welcomeTitle = findViewById(R.id.welcome_title)
-        welcomeSub = findViewById(R.id.welcome_sub)
-        welcomeRecentHeader = findViewById(R.id.w_recent_header)
-        welcomeRecent = findViewById(R.id.w_recent)
-        val wNew = findViewById<TextView>(R.id.w_new)
-        val wOpen = findViewById<TextView>(R.id.w_open)
-        val wFolder = findViewById<TextView>(R.id.w_folder)
-        welcomeButtons = listOf(wNew, wOpen, wFolder)
-        wNew.setOnClickListener { newDoc() }
-        wOpen.setOnClickListener { openLauncher.launch(arrayOf("*/*")) }
-        wFolder.setOnClickListener { folderLauncher.launch(null) }
+        welcomeContent = findViewById(R.id.welcome_content)
 
-        val exNewFile = findViewById<TextView>(R.id.ex_new_file)
-        val exNewFolder = findViewById<TextView>(R.id.ex_new_folder)
-        val exRefresh = findViewById<TextView>(R.id.ex_refresh)
-        val exOpen = findViewById<TextView>(R.id.ex_open)
         explorer = Explorer(
             this,
             findViewById(R.id.explorer_panel),
             findViewById(R.id.explorer_handle),
             findViewById(R.id.explorer_title),
+            findViewById(R.id.explorer_filter),
             findViewById(R.id.explorer_list),
             findViewById(R.id.explorer_empty),
-            listOf(exNewFile, exNewFolder, exRefresh, exOpen),
-            cfg.prefs,
-            { uri ->
-                openUri(uri)
-                explorer.hide()
-            },
-            { old, new, name ->
-                val d = docs.firstOrNull { it.uri == old }
-                if (d != null) {
-                    d.uri = new
-                    d.name = name
-                    if (d === active) editor.setLanguage(d.lang)
-                    refreshAll()
-                }
-            },
-            { uri ->
-                val d = docs.firstOrNull { it.uri == uri }
-                if (d != null) removeDoc(d)
-            },
-            { msg -> toast(msg) }
+            listOf<ImageView>(
+                findViewById(R.id.ex_new_file),
+                findViewById(R.id.ex_new_folder),
+                findViewById(R.id.ex_refresh),
+                findViewById(R.id.ex_more)
+            ),
+            cfg.prefs
         )
-        exNewFile.setOnClickListener { explorer.newFile() }
-        exNewFolder.setOnClickListener { explorer.newFolder() }
-        exRefresh.setOnClickListener { explorer.refresh() }
-        exOpen.setOnClickListener { folderLauncher.launch(null) }
-        findViewById<TextView>(R.id.ex_empty_open).setOnClickListener { folderLauncher.launch(null) }
+        explorer.onOpenFile = { uri ->
+            openUri(uri)
+            explorer.hide()
+        }
+        explorer.onRenamed = { old, new, name ->
+            val d = docs.firstOrNull { it.uri == old }
+            if (d != null) {
+                d.uri = new
+                d.name = name
+                if (d === active) editor.setLanguage(d.lang)
+                refreshAll()
+            }
+        }
+        explorer.onDeleted = { uri ->
+            val d = docs.firstOrNull { it.uri == uri }
+            if (d != null) removeDoc(d)
+        }
+        explorer.onToast = { msg -> toast(msg) }
+        explorer.onPickFolder = { folderLauncher.launch(null) }
+        explorer.onFolderOpened = { uri, name -> Recents.addFolder(cfg.prefs, uri.toString(), name) }
+        explorer.onOpenRecentFolder = { r -> openRecentFolder(r) }
         editorArea.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> explorer.layout(r - l) }
         editorArea.post { explorer.layout(editorArea.width) }
         setupViewer()
@@ -1193,6 +1185,7 @@ class MainActivity : AppCompatActivity() {
 
     /** No tabs open: show the welcome screen instead of inventing an "Untitled" file. */
     private fun showEmptyState() {
+        explorer.setCurrent(null)
         active = null
         pendingDoc = null
         untitledCounter = 1
@@ -1202,37 +1195,237 @@ class MainActivity : AppCompatActivity() {
         editor.visibility = View.GONE
         welcomePanel.visibility = View.VISIBLE
         findBar.visibility = View.GONE
-        refreshWelcomeRecent()
+        renderStart()
         status.text = ""
         updateUndoRedo()
     }
 
-    private fun refreshWelcomeRecent() {
-        if (!::welcomeRecent.isInitialized) return
-        welcomeRecent.removeAllViews()
-        val names = ArrayList<String>()
-        val uris = ArrayList<String>()
-        try {
-            val arr = JSONArray(prefs.getString("recent", "[]") ?: "[]")
-            for (k in 0 until min(arr.length(), 6)) {
-                val o = arr.getJSONObject(k)
-                uris.add(o.optString("u"))
-                names.add(o.optString("n"))
-            }
-        } catch (e: Exception) {
-            // ignore
+    // ------------------------------------------------------------------ start screen and open sheet
+
+    private fun startRow(iconRes: Int, title: String, sub: String, onClick: () -> Unit, onLong: (() -> Unit)? = null): View {
+        val t = edTheme
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(14), dp(12), dp(14), dp(12))
+        row.background = Ui.rounded(this, t.gutterBg, 14)
+        row.foreground = Ui.ripple(this)
+        val ic = ImageView(this)
+        ic.setImageResource(iconRes)
+        ic.setColorFilter(t.accent)
+        row.addView(ic, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(14), 0, 0, 0)
+        val a = TextView(this)
+        a.text = title
+        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        a.typeface = Typeface.DEFAULT_BOLD
+        a.setTextColor(t.fg)
+        a.maxLines = 1
+        a.ellipsize = android.text.TextUtils.TruncateAt.END
+        col.addView(a)
+        if (sub.isNotEmpty()) {
+            val b = TextView(this)
+            b.text = sub
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            b.setTextColor(Ui.alpha(t.fg, 0x99))
+            b.maxLines = 1
+            b.ellipsize = android.text.TextUtils.TruncateAt.END
+            col.addView(b)
         }
-        welcomeRecentHeader.visibility = if (names.isEmpty()) View.GONE else View.VISIBLE
-        for (i in names.indices) {
-            val tv = TextView(this)
-            tv.text = names[i]
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            tv.setTextColor(edTheme.accent)
-            tv.maxLines = 1
-            tv.ellipsize = android.text.TextUtils.TruncateAt.END
-            tv.setPadding(0, dp(7), 0, dp(7))
-            tv.setOnClickListener { openUri(Uri.parse(uris[i])) }
-            welcomeRecent.addView(tv)
+        row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.setOnClickListener { onClick() }
+        if (onLong != null) {
+            row.setOnLongClickListener {
+                onLong()
+                true
+            }
+        }
+        return row
+    }
+
+    private fun sectionLabel(text: String, actionText: String?, action: (() -> Unit)?): View {
+        val t = edTheme
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(4), 0, dp(4), 0)
+        val a = TextView(this)
+        a.text = text.uppercase()
+        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        a.typeface = Typeface.DEFAULT_BOLD
+        a.setTextColor(Ui.alpha(t.fg, 0x88))
+        row.addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (actionText != null && action != null) {
+            val b = TextView(this)
+            b.text = actionText
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            b.setTextColor(t.accent)
+            b.setPadding(dp(8), dp(6), dp(0), dp(6))
+            b.setOnClickListener { action() }
+            row.addView(b)
+        }
+        return row
+    }
+
+    /** The page shown when no tab is open: big actions, then recent folders and files. */
+    private fun renderStart() {
+        if (!::welcomeContent.isInitialized) return
+        val t = edTheme
+        val c = welcomeContent
+        c.removeAllViews()
+        val colW = min(dp(440), resources.displayMetrics.widthPixels - dp(32))
+        fun add(v: View, topDp: Int) {
+            val lp = LinearLayout.LayoutParams(colW, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(topDp)
+            c.addView(v, lp)
+        }
+
+        val logoBox = FrameLayout(this)
+        logoBox.background = Ui.rounded(this, 0xFF1E1F29.toInt(), 22)
+        logoBox.clipToOutline = true
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.ic_launcher_foreground)
+        logo.scaleX = 1.7f
+        logo.scaleY = 1.7f
+        logoBox.addView(logo, FrameLayout.LayoutParams(dp(84), dp(84)))
+        val llp = LinearLayout.LayoutParams(dp(84), dp(84))
+        llp.topMargin = dp(32)
+        c.addView(logoBox, llp)
+
+        val title = TextView(this)
+        title.text = "CodePad"
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(t.fg)
+        title.gravity = Gravity.CENTER
+        add(title, 14)
+        val sub = TextView(this)
+        sub.text = "Fast, local code editor"
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        sub.setTextColor(Ui.alpha(t.fg, 0x99))
+        sub.gravity = Gravity.CENTER
+        add(sub, 2)
+
+        add(startRow(R.drawable.ic_add, "New file", "Start with an empty file", { newDoc() }), 26)
+        add(startRow(R.drawable.ic_file, "Open file…", "Browse for a file on this device", { openLauncher.launch(arrayOf("*/*")) }), 10)
+        add(startRow(R.drawable.ic_folder, "Open folder…", "Browse a whole project in the explorer", { folderLauncher.launch(null) }), 10)
+        if (explorer.hasFolder) {
+            add(startRow(R.drawable.ic_folder, "Show explorer", explorer.rootName, { explorer.show() }), 10)
+        }
+
+        val folders = Recents.folders(prefs).take(4)
+        if (folders.isNotEmpty()) {
+            add(sectionLabel("Recent folders", "Clear") {
+                Recents.clearFolders(prefs)
+                renderStart()
+            }, 26)
+            for (f in folders) {
+                val where = Recents.prettyPath(f.uri, true)
+                val ago = Recents.ago(f.time)
+                val subText = if (ago.isEmpty()) where else if (where.isEmpty()) ago else "$where  ·  $ago"
+                add(startRow(R.drawable.ic_folder, f.name, subText, { openRecentFolder(f) }, {
+                    Recents.removeFolder(prefs, f.uri)
+                    renderStart()
+                }), 8)
+            }
+        }
+        val files = Recents.files(prefs).take(6)
+        if (files.isNotEmpty()) {
+            add(sectionLabel("Recent files", "Clear") {
+                Recents.clearFiles(prefs)
+                renderStart()
+            }, 26)
+            for (f in files) {
+                val where = Recents.prettyPath(f.uri, false)
+                val ago = Recents.ago(f.time)
+                val subText = if (ago.isEmpty()) where else if (where.isEmpty()) ago else "$where  ·  $ago"
+                add(startRow(R.drawable.ic_file, f.name, subText, { openUri(Uri.parse(f.uri)) }, {
+                    Recents.removeFile(prefs, f.uri)
+                    renderStart()
+                }), 8)
+            }
+            add(sectionLabel("Tip: long-press a recent item to remove it", null, null), 12)
+        }
+    }
+
+    /** The "Open" sheet that the tab-bar button and the menu show. */
+    private fun showOpenSheet() {
+        val t = edTheme
+        val dlg = BottomSheetDialog(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(16), dp(10), dp(16), dp(20))
+        val top = dp(22).toFloat()
+        val bg = GradientDrawable()
+        bg.setColor(t.bar)
+        bg.cornerRadii = floatArrayOf(top, top, top, top, 0f, 0f, 0f, 0f)
+        col.background = bg
+
+        val grab = View(this)
+        grab.background = Ui.rounded(this, Ui.alpha(t.barFg, 0x44), 2)
+        val glp = LinearLayout.LayoutParams(dp(36), dp(4))
+        glp.gravity = Gravity.CENTER_HORIZONTAL
+        glp.bottomMargin = dp(12)
+        col.addView(grab, glp)
+
+        val title = TextView(this)
+        title.text = "Open"
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(t.barFg)
+        title.setPadding(dp(4), 0, 0, dp(10))
+        col.addView(title)
+
+        fun row(v: View, topDp: Int) {
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(topDp)
+            col.addView(v, lp)
+        }
+        row(startRow(R.drawable.ic_file, "Browse files…", "Pick a file with the system file picker", {
+            dlg.dismiss()
+            openLauncher.launch(arrayOf("*/*"))
+        }), 0)
+        row(startRow(R.drawable.ic_folder, "Open folder…", "Browse a whole project in the explorer", {
+            dlg.dismiss()
+            folderLauncher.launch(null)
+        }), 8)
+        if (explorer.hasFolder) {
+            row(startRow(R.drawable.ic_search, "Go to file…", "Search files in " + explorer.rootName, {
+                dlg.dismiss()
+                explorer.quickOpen()
+            }), 8)
+        }
+        row(startRow(R.drawable.ic_add, "New file", "Start with an empty file", {
+            dlg.dismiss()
+            newDoc()
+        }), 8)
+
+        val files = Recents.files(prefs).take(5)
+        if (files.isNotEmpty()) {
+            row(sectionLabel("Recent files", null, null), 18)
+            for (f in files) {
+                val where = Recents.prettyPath(f.uri, false)
+                row(startRow(R.drawable.ic_file, f.name, where, {
+                    dlg.dismiss()
+                    openUri(Uri.parse(f.uri))
+                }), 8)
+            }
+        }
+        dlg.setContentView(col)
+        (col.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+        dlg.show()
+    }
+
+    private fun openRecentFolder(r: RecentItem) {
+        try {
+            explorer.setTree(Uri.parse(r.uri), true)
+            explorer.show()
+        } catch (e: Exception) {
+            Recents.removeFolder(prefs, r.uri)
+            toast("Can't open that folder any more")
+            renderStart()
         }
     }
 
@@ -1241,7 +1434,7 @@ class MainActivity : AppCompatActivity() {
     /** The "more" menu: grouped, with section headers and dividers. */
     private fun showMoreMenu() {
         val sections = listOf(
-            "File" to listOf(R.id.m_new, R.id.m_open, R.id.m_open_folder, R.id.m_save_as, R.id.m_save_all, R.id.m_recent, R.id.m_close, R.id.m_close_others, R.id.m_close_all),
+            "File" to listOf(R.id.m_new, R.id.m_open, R.id.m_open_folder, R.id.m_quick_open, R.id.m_save_as, R.id.m_save_all, R.id.m_recent, R.id.m_close, R.id.m_close_others, R.id.m_close_all),
             "Edit" to listOf(R.id.m_dup, R.id.m_del, R.id.m_up, R.id.m_down, R.id.m_selline, R.id.m_comment, R.id.m_indent, R.id.m_unindent, R.id.m_tools),
             "Go to" to listOf(R.id.m_goto, R.id.m_outline, R.id.m_bracket, R.id.m_find_all, R.id.m_palette),
             "Run and extend" to listOf(R.id.m_runwith, R.id.m_output, R.id.m_snippet, R.id.m_plugins),
@@ -1846,9 +2039,15 @@ class MainActivity : AppCompatActivity() {
         val rerun = findViewById<TextView>(R.id.output_rerun)
         val clear = findViewById<TextView>(R.id.output_clear)
         val close = findViewById<TextView>(R.id.output_close)
-        outputButtons = listOf(rerun, clear, close)
+        val copy = findViewById<TextView>(R.id.output_copy)
+        outputButtons = listOf(rerun, copy, clear, close)
+        copy.setOnClickListener {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("CodePad output", outputBuf.toString()))
+            toast("Output copied")
+        }
         btnNew.setOnClickListener { newDoc() }
-        btnOpen.setOnClickListener { openLauncher.launch(arrayOf("*/*")) }
+        btnOpen.setOnClickListener { showOpenSheet() }
         rerun.setOnClickListener { rerunLast() }
         clear.setOnClickListener { clearOutput() }
         close.setOnClickListener { outputPanel.visibility = View.GONE }
@@ -2182,44 +2381,11 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ recent files
 
     private fun addRecent(uri: Uri, name: String) {
-        try {
-            val old = JSONArray(prefs.getString("recent", "[]") ?: "[]")
-            val out = JSONArray()
-            val first = JSONObject()
-            first.put("u", uri.toString())
-            first.put("n", name)
-            out.put(first)
-            for (k in 0 until old.length()) {
-                val o = old.getJSONObject(k)
-                if (o.optString("u") != uri.toString() && out.length() < 12) out.put(o)
-            }
-            prefs.edit().putString("recent", out.toString()).apply()
-        } catch (e: Exception) {
-            // ignore
-        }
+        Recents.addFile(prefs, uri.toString(), name)
     }
 
     private fun showRecent() {
-        val uris = ArrayList<String>()
-        val names = ArrayList<String>()
-        try {
-            val arr = JSONArray(prefs.getString("recent", "[]") ?: "[]")
-            for (k in 0 until arr.length()) {
-                val o = arr.getJSONObject(k)
-                uris.add(o.optString("u"))
-                names.add(o.optString("n"))
-            }
-        } catch (e: Exception) {
-            // ignore
-        }
-        if (names.isEmpty()) {
-            toast("No recent files yet")
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Recent files")
-            .setItems(names.toTypedArray()) { _, which -> openUri(Uri.parse(uris[which])) }
-            .show()
+        showOpenSheet()
     }
 
     // ------------------------------------------------------------------ helpers

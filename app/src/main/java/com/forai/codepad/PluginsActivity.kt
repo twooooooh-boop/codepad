@@ -2,28 +2,25 @@ package com.forai.codepad
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlin.math.max
 
 class PluginsActivity : AppCompatActivity() {
 
     private lateinit var mgr: PluginManager
+    private lateinit var theme0: EditorTheme
     private lateinit var content: LinearLayout
+    private lateinit var cards: Ui.Cards
 
     private val installLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -31,134 +28,69 @@ class PluginsActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        theme0 = Ui.resolveTheme(this)
+        Ui.syncNightMode(theme0)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         mgr = PluginManager(this)
         mgr.seedBuiltins()
         mgr.reload()
-
-        val rootView = LinearLayout(this)
-        rootView.orientation = LinearLayout.VERTICAL
-
-        val title = TextView(this)
-        title.text = "Plugins"
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        title.typeface = Typeface.DEFAULT_BOLD
-        title.setPadding(dp(20), dp(16), dp(20), dp(8))
-        rootView.addView(title)
-
-        val scroll = ScrollView(this)
-        content = LinearLayout(this)
-        content.orientation = LinearLayout.VERTICAL
-        scroll.addView(content)
-        rootView.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(rootView)
-
-        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(b.left, b.top, b.right, max(b.bottom, ime.bottom))
-            WindowInsetsCompat.CONSUMED
-        }
+        val screen = Ui.screen(this, theme0, "Plugins")
+        content = screen.content
         render()
     }
 
+    private fun dp(v: Int): Int = Ui.dp(this, v)
+
     private fun render() {
         content.removeAllViews()
+        cards = Ui.Cards(this, theme0, content)
 
-        action("+ Install plugin from file", "A .json plugin manifest") {
+        cards.header("Add")
+        cards.clickRow("Install plugin from file", "A .json plugin manifest") {
             installLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
-        action("Copy plugin template", "Starter manifest with a script, command and snippet") {
+        cards.clickRow("Copy plugin template", "Starter manifest with a script, command and snippet") {
             val cm = getSystemService(ClipboardManager::class.java)
             cm?.setPrimaryClip(ClipData.newPlainText("CodePad plugin", TEMPLATE))
             toast("Template copied. Paste it into a new file, edit, save as .json, then install.")
         }
-        action("Restore bundled plugins", "Re-installs the plugins that ship with CodePad") {
+        cards.clickRow("Restore bundled plugins", "Re-installs the plugins that ship with CodePad") {
             mgr.seedBuiltins(true)
             mgr.reload()
             render()
         }
 
-        header("Installed (" + mgr.plugins.size + ")")
-        if (mgr.plugins.isEmpty()) note("No plugins installed.")
+        cards.header("Installed (" + mgr.plugins.size + ")")
+        if (mgr.plugins.isEmpty()) cards.note("No plugins installed.")
         for (p in mgr.plugins) pluginRow(p)
 
         if (mgr.errors.isNotEmpty()) {
-            header("Problems")
-            for (e in mgr.errors) note(e)
+            cards.header("Problems")
+            for (e in mgr.errors) cards.note(e)
         }
-        note("Plugin format and scripting API: see docs/PLUGINS.md in the CodePad repo.")
-        content.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(32)))
-    }
-
-    // ------------------------------------------------------------------ rows
-
-    private fun header(text: String) {
-        val t = TextView(this)
-        t.text = text.uppercase()
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        t.typeface = Typeface.DEFAULT_BOLD
-        t.alpha = 0.6f
-        t.setPadding(dp(20), dp(20), dp(20), dp(4))
-        content.addView(t)
-    }
-
-    private fun note(text: String) {
-        val t = TextView(this)
-        t.text = text
-        t.alpha = 0.6f
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        t.setPadding(dp(20), dp(8), dp(20), dp(8))
-        content.addView(t)
-    }
-
-    private fun action(title: String, sub: String, onClick: () -> Unit) {
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(20), dp(12), dp(20), dp(12))
-        val a = TextView(this)
-        a.text = title
-        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        col.addView(a)
-        val b = TextView(this)
-        b.text = sub
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        b.alpha = 0.6f
-        col.addView(b)
-        col.setOnClickListener { onClick() }
-        content.addView(col)
+        cards.note("Plugin format and scripting API: see docs/PLUGINS.md in the CodePad repo.")
     }
 
     private fun pluginRow(p: Plugin) {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(20), dp(10), dp(20), dp(10))
+        row.setPadding(dp(16), dp(11), dp(12), dp(11))
+        row.foreground = Ui.ripple(this)
 
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        val name = TextView(this)
-        name.text = p.name + "  v" + p.version
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        col.addView(name)
-        val sub = TextView(this)
-        sub.text = p.publisher + " · " + p.summary()
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        sub.alpha = 0.6f
-        col.addView(sub)
+        val col = cards.twoLine(p.name + "  v" + p.version, p.publisher + " · " + p.summary())
         row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val sw = SwitchCompat(this)
         sw.isChecked = mgr.isEnabled(p.id)
+        Ui.styleSwitch(sw, theme0)
         sw.setOnCheckedChangeListener { _, on -> mgr.setEnabled(p.id, on) }
         row.addView(sw)
 
-        col.setOnClickListener { details(p) }
-        content.addView(row)
+        row.setOnClickListener { details(p) }
+        cards.add(row)
     }
-
-    // ------------------------------------------------------------------ dialogs
 
     private fun describe(p: Plugin): String {
         val sb = StringBuilder()
@@ -233,8 +165,6 @@ class PluginsActivity : AppCompatActivity() {
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         private val TEMPLATE = """{

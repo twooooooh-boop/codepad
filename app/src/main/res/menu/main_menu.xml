@@ -16,6 +16,7 @@
     <item android:id="@+id/m_output" android:title="Show / hide output" app:showAsAction="never" android:visible="false" />
     <item android:id="@+id/m_snippet" android:title="Insert snippet…" app:showAsAction="never" android:visible="false" />
     <item android:id="@+id/m_plugins" android:title="Plugins…" app:showAsAction="never" android:visible="false" />
+    <item android:id="@+id/m_quick_open" android:title="Go to file…" app:showAsAction="never" android:visible="false" />
     <item android:id="@+id/m_open_folder" android:title="Open folder…" app:showAsAction="never" android:visible="false" />
     <item android:id="@+id/m_explorer" android:title="Show / hide explorer" app:showAsAction="never" android:visible="false" />
     <item android:id="@+id/m_open" android:title="Open file…" app:showAsAction="never" android:visible="false" />

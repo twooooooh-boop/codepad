@@ -1,31 +1,28 @@
 package com.forai.codepad
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.security.MessageDigest
-import kotlin.math.max
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var cfg: AppSettings
+    private lateinit var theme0: EditorTheme
     private lateinit var content: LinearLayout
+    private lateinit var cards: Ui.Cards
 
     private val exportLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -38,89 +35,71 @@ class SettingsActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        theme0 = Ui.resolveTheme(this)
+        Ui.syncNightMode(theme0)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         cfg = AppSettings(this)
-
-        val rootView = LinearLayout(this)
-        rootView.orientation = LinearLayout.VERTICAL
-
-        val title = TextView(this)
-        title.text = "Settings"
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        title.typeface = Typeface.DEFAULT_BOLD
-        title.setPadding(dp(20), dp(16), dp(20), dp(8))
-        rootView.addView(title)
-
-        val scroll = ScrollView(this)
-        content = LinearLayout(this)
-        content.orientation = LinearLayout.VERTICAL
-        scroll.addView(content)
-        rootView.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(rootView)
-
-        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(b.left, b.top, b.right, max(b.bottom, ime.bottom))
-            WindowInsetsCompat.CONSUMED
-        }
-
+        val screen = Ui.screen(this, theme0, "Settings")
+        content = screen.content
         render()
     }
+
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     // ------------------------------------------------------------------ screen
 
     private fun render() {
         content.removeAllViews()
+        cards = Ui.Cards(this, theme0, content)
 
-        header("Extensions")
-        choiceRow("Plugins", "Runners, snippets, commands and scripts") {
-            startActivity(android.content.Intent(this, PluginsActivity::class.java))
+        cards.header("Extensions")
+        cards.clickRow("Plugins", "Runners, snippets, commands and scripts") {
+            startActivity(Intent(this, PluginsActivity::class.java))
         }
 
-        header("Editor")
-        choiceRow("Theme", cfg.theme ?: "Automatic (follows system)") { pickTheme() }
-        choiceRow("Font size", cfg.font.toInt().toString() + " sp") { pickFont() }
-        choiceRow("Indentation", indentationLabel()) { pickIndentation() }
-        switchRow("Word wrap", null, cfg.wrap) { cfg.wrap = it }
-        switchRow("Line numbers", null, cfg.lines) { cfg.lines = it }
-        switchRow("Auto-indent", "Keep indentation on Enter, expand {|} blocks", cfg.autoIndent) { cfg.autoIndent = it }
-        switchRow("Bracket matching", "Highlight the partner of the bracket at the cursor", cfg.bracketMatch) { cfg.bracketMatch = it }
-        switchRow("Indent guides", "Vertical lines at each indentation level", cfg.guides) { cfg.guides = it }
-        switchRow("Show whitespace", "Dots for spaces, arrows for tabs", cfg.showWhitespace) { cfg.showWhitespace = it }
-        switchRow("Smooth caret", "The caret glides between positions (Android 10+)", cfg.smoothCaret) { cfg.smoothCaret = it }
-        switchRow("Smooth selection", "Selections grow and shrink with an animation", cfg.smoothSelection) { cfg.smoothSelection = it }
+        cards.header("Appearance")
+        cards.clickRow("Theme", cfg.theme ?: "Automatic (follows system)") { pickTheme() }
+        cards.clickRow("Font size", cfg.font.toInt().toString() + " sp") { pickFont() }
+        cards.switchRow("Word wrap", null, cfg.wrap) { cfg.wrap = it }
+        cards.switchRow("Line numbers", null, cfg.lines) { cfg.lines = it }
+        cards.switchRow("Indent guides", "Vertical lines at each indentation level", cfg.guides) { cfg.guides = it }
+        cards.switchRow("Show whitespace", "Dots for spaces, arrows for tabs", cfg.showWhitespace) { cfg.showWhitespace = it }
+        cards.switchRow("Smooth caret", "The caret glides between positions (Android 10+)", cfg.smoothCaret) { cfg.smoothCaret = it }
+        cards.switchRow("Smooth selection", "Selections grow and shrink with an animation", cfg.smoothSelection) { cfg.smoothSelection = it }
 
-        header("Saving")
-        switchRow("Auto-save on exit", "Write modified files when you leave the app", cfg.autosave) { cfg.autosave = it }
-        switchRow("Trim trailing spaces on save", null, cfg.trimOnSave) { cfg.trimOnSave = it }
-        switchRow("Add final newline on save", null, cfg.finalNewline) { cfg.finalNewline = it }
+        cards.header("Editing")
+        cards.clickRow("Indentation", indentationLabel()) { pickIndentation() }
+        cards.switchRow("Auto-indent", "Keep indentation on Enter, expand {|} blocks", cfg.autoIndent) { cfg.autoIndent = it }
+        cards.switchRow("Bracket matching", "Highlight the partner of the bracket at the cursor", cfg.bracketMatch) { cfg.bracketMatch = it }
 
-        header("Auto-close")
-        switchRow("Auto-close pairs", "Typing a trigger inserts its completion. Selected text gets wrapped.", cfg.autoClose) {
+        cards.header("Saving")
+        cards.switchRow("Auto-save on exit", "Write modified files when you leave the app", cfg.autosave) { cfg.autosave = it }
+        cards.switchRow("Trim trailing spaces on save", null, cfg.trimOnSave) { cfg.trimOnSave = it }
+        cards.switchRow("Add final newline on save", null, cfg.finalNewline) { cfg.finalNewline = it }
+
+        cards.header("Auto-close")
+        cards.switchRow("Auto-close pairs", "Typing a trigger inserts its completion. Selected text gets wrapped.", cfg.autoClose) {
             cfg.autoClose = it
         }
-        switchRow("Smart backspace", "Backspace between a pair deletes both characters", cfg.pairBackspace) { cfg.pairBackspace = it }
+        cards.switchRow("Smart backspace", "Backspace between a pair deletes both characters", cfg.pairBackspace) { cfg.pairBackspace = it }
         val list = cfg.pairs
-        if (list.isEmpty()) {
-            note("No pairs. Tap \"Add pair\" to create one.")
-        }
         for (p in list) pairRow(p)
-        choiceRow("+ Add pair", "Trigger and completion, e.g.  <  →  >") { addPairDialog() }
-        choiceRow("Reset pairs to default", "( )  [ ]  { }  \" \"  ' '  ` `") {
+        if (list.isEmpty()) cards.note("No pairs yet.")
+        cards.clickRow("+ Add pair", "Trigger and completion, e.g.  <  →  >") { addPairDialog() }
+        cards.clickRow("Reset pairs to default", "( )  [ ]  { }  \" \"  ' '  ` `") {
             cfg.pairs = AppSettings.DEFAULT_PAIRS
             render()
         }
 
-        header("Backup")
-        choiceRow("Export settings", "Save every preference as a JSON file") {
+        cards.header("Backup")
+        cards.clickRow("Export settings", "Save every preference as a JSON file") {
             exportLauncher.launch("codepad-settings.json")
         }
-        choiceRow("Import settings", "Load a JSON file made by Export") {
+        cards.clickRow("Import settings", "Load a JSON file made by Export") {
             importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
-        choiceRow("Reset all settings", "Back to factory defaults") {
+        cards.clickRow("Reset all settings", "Back to factory defaults") {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Reset all settings?")
                 .setMessage("Your files are not touched.")
@@ -132,12 +111,12 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
 
-        header("About")
-        choiceRow("CodePad", aboutLine()) { showAbout() }
-
-        val pad = View(this)
-        content.addView(pad, LinearLayout.LayoutParams(1, dp(32)))
+        cards.header("About")
+        cards.clickRow("CodePad", aboutLine()) { showAbout() }
     }
+
+    private fun indentationLabel(): String =
+        if (!cfg.spaces) "Tabs" else cfg.tabSize.toString() + " spaces"
 
     private fun aboutLine(): String = try {
         val pi = packageManager.getPackageInfo(packageName, 0)
@@ -163,94 +142,34 @@ class SettingsActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this).setTitle("About CodePad").setMessage(text).setPositiveButton("Close", null).show()
     }
 
-    private fun indentationLabel(): String =
-        if (!cfg.spaces) "Tabs" else cfg.tabSize.toString() + " spaces"
-
-    // ------------------------------------------------------------------ rows
-
-    private fun header(text: String) {
-        val t = TextView(this)
-        t.text = text.uppercase()
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        t.typeface = Typeface.DEFAULT_BOLD
-        t.alpha = 0.6f
-        t.setPadding(dp(20), dp(20), dp(20), dp(4))
-        content.addView(t)
-    }
-
-    private fun note(text: String) {
-        val t = TextView(this)
-        t.text = text
-        t.alpha = 0.6f
-        t.setPadding(dp(20), dp(8), dp(20), dp(8))
-        content.addView(t)
-    }
-
-    private fun twoLine(title: String, sub: String?): LinearLayout {
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        val a = TextView(this)
-        a.text = title
-        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        col.addView(a)
-        if (!sub.isNullOrEmpty()) {
-            val b = TextView(this)
-            b.text = sub
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            b.alpha = 0.6f
-            col.addView(b)
-        }
-        return col
-    }
-
-    private fun switchRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(20), dp(10), dp(20), dp(10))
-        val col = twoLine(title, sub)
-        row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val sw = SwitchCompat(this)
-        sw.isChecked = checked
-        sw.setOnCheckedChangeListener { _, v -> onChange(v) }
-        row.addView(sw)
-        row.setOnClickListener { sw.toggle() }
-        content.addView(row)
-    }
-
-    private fun choiceRow(title: String, sub: String?, onClick: () -> Unit) {
-        val row = twoLine(title, sub)
-        row.setPadding(dp(20), dp(12), dp(20), dp(12))
-        row.setOnClickListener { onClick() }
-        content.addView(row)
-    }
+    private fun shown(s: String): String = s.replace("\n", "⏎").replace("\t", "⇥").replace(" ", "␣")
 
     private fun pairRow(p: PairDef) {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(20), dp(6), dp(8), dp(6))
+        row.setPadding(dp(16), dp(4), dp(6), dp(4))
 
         val label = TextView(this)
         label.text = shown(p.open) + "   →   " + shown(p.close)
         label.typeface = Typeface.MONOSPACE
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        label.setTextColor(theme0.fg)
         row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val del = TextView(this)
         del.text = "✕"
         del.gravity = Gravity.CENTER
-        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        del.setPadding(dp(14), dp(10), dp(14), dp(10))
+        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        del.setTextColor(Ui.alpha(theme0.fg, 0xAA))
+        del.setPadding(dp(14), dp(12), dp(14), dp(12))
         del.setOnClickListener {
             cfg.pairs = cfg.pairs.filter { it.open != p.open }
             render()
         }
         row.addView(del)
-        content.addView(row)
+        cards.add(row)
     }
-
-    private fun shown(s: String): String = s.replace("\n", "⏎").replace("\t", "⇥").replace(" ", "␣")
 
     // ------------------------------------------------------------------ dialogs
 
@@ -262,7 +181,7 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(names, cur) { dlg, which ->
                 cfg.theme = if (which == 0) null else Themes.all[which - 1].name
                 dlg.dismiss()
-                render()
+                recreate()
             }
             .show()
     }
@@ -350,7 +269,7 @@ class SettingsActivity : AppCompatActivity() {
             val text = ins.use { String(it.readBytes(), Charsets.UTF_8) }
             val n = cfg.importJson(text)
             toast("Imported $n settings")
-            render()
+            recreate()
         } catch (e: Exception) {
             toast("Import failed: " + (e.message ?: "invalid file"))
         }
@@ -359,6 +278,4 @@ class SettingsActivity : AppCompatActivity() {
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

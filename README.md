@@ -19,3 +19,7 @@ Binary and very large files are detected before opening (hex view / partial copy
 Large-file viewer: binary files and text files over 1 MB open in a read-only viewer that streams from disk
 (text with symbols for control bytes, or hex), so the file size can never exhaust memory. Find, Go to offset
 and "Edit" (opens up to the first 1 MB, or the whole file when it is under 4 MB) are in the viewer bar.
+
+UI: one shared look (Ui.kt) for every screen - Settings and Plugins follow the editor theme with card sections and a back bar.
+Start screen and Open sheet: New / Open file / Open folder, recent folders and files with their locations.
+Explorer: file-type icons, current-file highlight, filter box, workspace switcher, Go to file (Ctrl+P).
