@@ -32,3 +32,6 @@ re-tokenizing waits longer the bigger the file is, and tab / status / undo refre
 
 Opening big files (v13): Edit on a large file shows a progress panel with percent (reading, decoding, building the editor),
 the editor is filled in slices so the UI never freezes, and Cancel works while the file is being read.
+
+Crash fix (v14): the editor no longer puts its text into Android's saved state (it crashed with TransactionTooLargeException
+on big documents when the app was stopped). Cancel and the Back key also work while the editor is being built.

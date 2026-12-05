@@ -61,18 +61,20 @@ class LoadPanel(
         root.addView(row, rowLp)
 
         stage.text = "Starting…"
+        val cb = onCancel
         val b = MaterialAlertDialogBuilder(ctx)
             .setTitle(title)
             .setView(root)
-            .setCancelable(false)
-        val cb = onCancel
-        if (cb != null) b.setNegativeButton("Cancel") { _, _ -> cb() }
-        dialog = b.show()
-    }
-
-    /** Cancelling is only possible while the file is being read; after that the editor is being built. */
-    fun lockCancel() {
-        dialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = false
+            .setCancelable(cb != null)
+        if (cb != null) {
+            // The Cancel button and the Back key do the same thing.
+            b.setNegativeButton("Cancel") { _, _ -> cb() }
+            b.setOnCancelListener { cb() }
+        }
+        val d = b.create()
+        d.setCanceledOnTouchOutside(false)
+        d.show()
+        dialog = d
     }
 
     fun dismiss() {

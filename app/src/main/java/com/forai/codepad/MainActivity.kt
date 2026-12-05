@@ -729,10 +729,19 @@ class MainActivity : AppCompatActivity() {
     private var loadPanel: LoadPanel? = null
     private var chunkToken = 0
 
+    /** The user cancelled while the editor was being built: drop the half-loaded document again. */
+    private fun abortOpen(d: Doc?) {
+        if (d == null || !editor.isLoadingContent) return
+        chunkToken++
+        editor.cancelChunkedLoad()
+        loadPanel = null
+        editor.visibility = View.VISIBLE
+        removeDoc(d)
+    }
+
     private fun loadChunked(d: Doc) {
         val panel = loadPanel ?: LoadPanel(this, d.name, null).also { it.show() }
         loadPanel = panel
-        panel.lockCancel()
         val token = ++chunkToken
         editor.visibility = View.INVISIBLE
         editor.setContentChunked(
@@ -1772,7 +1781,11 @@ class MainActivity : AppCompatActivity() {
     private fun openSpecial(uri: Uri, name: String, mode: Int) {
         status.text = "Loading…"
         val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
-        val panel = LoadPanel(this, name) { cancel.set(true) }
+        var opened: Doc? = null
+        val panel = LoadPanel(this, name) {
+            cancel.set(true)
+            abortOpen(opened)
+        }
         panel.show()
         var lastPost = 0L
         io.execute {
@@ -1811,6 +1824,7 @@ class MainActivity : AppCompatActivity() {
                     d.loaded = true
                     if (!r.partial) d.diskTime = lm
                     docs.add(d)
+                    opened = d
                     rebuildTabs()
                     loadPanel = panel
                     activate(d)

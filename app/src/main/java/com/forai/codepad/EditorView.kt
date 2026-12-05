@@ -503,6 +503,10 @@ class EditorView @JvmOverloads constructor(
         isVerticalScrollBarEnabled = false
         setLineSpacing(0f, 1.1f)
         // Fast line breaking: code does not need optimal paragraph layout or hyphenation.
+        // Never put the document into Android's saved-instance state: it is limited to about 1 MB and
+        // crashes the app when the activity stops. CodePad restores documents from its own session store.
+        isSaveEnabled = false
+        freezesText = false
         breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         filters = arrayOf(inputFilter)
@@ -802,6 +806,19 @@ class EditorView @JvmOverloads constructor(
             }
         }
         postOnAnimation(step)
+    }
+
+    /** Stops a [setContentChunked] run and empties the editor. */
+    fun cancelChunkedLoad() {
+        chunkGen++
+        isLoadingContent = false
+        programmatic = true
+        try {
+            setText("")
+        } finally {
+            programmatic = false
+        }
+        curS = -1
     }
 
     fun setContent(s: String) {
