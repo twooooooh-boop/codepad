@@ -29,7 +29,28 @@ class IntList(cap: Int = 256) {
         add(x); add(y); add(z)
     }
 
+    fun addRange(src: IntArray, count: Int) {
+        if (count <= 0) return
+        if (size + count > a.size) a = a.copyOf(maxOf(a.size * 2, size + count))
+        System.arraycopy(src, 0, a, size, count)
+        size += count
+    }
+
     fun toArray(): IntArray = a.copyOf(size)
+}
+
+/** Start of the line [lines] lines above the one containing [pos] (0 if there are fewer). */
+private fun backLines(t: CharSequence, pos: Int, lines: Int): Int {
+    var i = pos.coerceIn(0, t.length)
+    var seen = 0
+    while (i > 0) {
+        if (t[i - 1] == '\n') {
+            if (seen == lines) break
+            seen++
+        }
+        i--
+    }
+    return i
 }
 
 /** A language: a combined regex plus a function that turns each match into tokens (start, end, kind). */
@@ -41,11 +62,36 @@ class Lang(
 ) {
     val hasSyntax: Boolean get() = pattern != null
 
-    fun tokenize(text: CharSequence): IntArray {
+    fun tokenize(text: CharSequence): IntArray = tokenizeFrom(text, 0, IntArray(0)) { false }
+
+    /**
+     * Tokenizes [text], reusing the tokens in [base] that end before the edited offset [dirty].
+     * Scanning restarts one line above the edit (or at the start of the token that crosses that point),
+     * so only the rest of the document is scanned again. [cancelled] is polled so stale runs stop early.
+     */
+    fun tokenizeFrom(text: CharSequence, dirty: Int, base: IntArray, cancelled: () -> Boolean): IntArray {
         val p = pattern ?: return IntArray(0)
-        val out = IntList(1024)
+        val n = base.size / 3
+        var r = if (n == 0) 0 else backLines(text, dirty, 1)
+        var lo = 0
+        var hi = n
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (base[mid * 3 + 1] <= r) lo = mid + 1 else hi = mid
+        }
+        if (lo < n && base[lo * 3] < r) r = base[lo * 3]
+        if (r > text.length) r = text.length
+        val out = IntList(base.size + 1024)
+        out.addRange(base, lo * 3)
         val m = p.matcher(text)
-        while (m.find()) emit(m, text, out)
+        m.region(r, text.length)
+        m.useTransparentBounds(true)
+        m.useAnchoringBounds(false)
+        var c = 0
+        while (m.find()) {
+            emit(m, text, out)
+            if ((++c and 255) == 0 && cancelled()) break
+        }
         return out.toArray()
     }
 }

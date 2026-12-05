@@ -23,3 +23,12 @@ and "Edit" (opens up to the first 1 MB, or the whole file when it is under 4 MB)
 UI: one shared look (Ui.kt) for every screen - Settings and Plugins follow the editor theme with card sections and a back bar.
 Start screen and Open sheet: New / Open file / Open folder, recent folders and files with their locations.
 Explorer: file-type icons, current-file highlight, filter box, workspace switcher, Go to file (Ctrl+P).
+
+Performance (v11): highlight spans are tracked and only rebuilt after scrolling about a screen, tokenizing reuses everything
+before the edited line and stops early when a newer edit arrives, and the editor uses simple line breaking without hyphenation.
+
+Big documents (v12): highlight spans are diffed instead of rebuilt, the highlighted window shrinks above 150 KB,
+re-tokenizing waits longer the bigger the file is, and tab / status / undo refreshes are batched above 100 KB.
+
+Opening big files (v13): Edit on a large file shows a progress panel with percent (reading, decoding, building the editor),
+the editor is filled in slices so the UI never freezes, and Cancel works while the file is being read.

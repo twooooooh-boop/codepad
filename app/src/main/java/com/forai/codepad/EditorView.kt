@@ -77,6 +77,7 @@ class EditorView @JvmOverloads constructor(
             setHorizontallyScrolling(!value)
             if (value) scrollTo(0, scrollY)
             requestLayout()
+            scheduleSpans(60L)
         }
 
     var autoIndent: Boolean = true
@@ -201,9 +202,20 @@ class EditorView @JvmOverloads constructor(
     private var pendingBefore = ""
     private var blockColon = false
 
-    private var editVersion = 0
+    @Volatile private var editVersion = 0
     private var tokens = IntArray(0)
     private var tokensVersion = -1
+
+    // Lowest text offset edited since the tokens were last accepted; everything before it can be reused.
+    private var dirtyFrom = 0
+
+    // Spans we put on the text, so they can be removed without scanning the whole document.
+    private val appliedSyntax = ArrayList<SyntaxSpan>()
+    private val appliedFind = ArrayList<FindSpan>()
+    private var spansDirty = true
+    private var spansPosted = false
+    private var appliedTop = 0
+    private var appliedBottom = 0
 
     private var curS = -1
     private var curE = -1
@@ -211,7 +223,10 @@ class EditorView @JvmOverloads constructor(
     private var scaleAccum = 14f
 
     private val tokenizeRunnable = Runnable { tokenizeNow() }
-    private val spansRunnable = Runnable { applySpansNow() }
+    private val spansRunnable = Runnable {
+        spansPosted = false
+        applySpansNow()
+    }
 
     private val scroller = OverScroller(context)
 
@@ -256,6 +271,8 @@ class EditorView @JvmOverloads constructor(
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             val sb = s ?: return
             editVersion++
+            if (start < dirtyFrom) dirtyFrom = start
+            if (findPattern != null) spansDirty = true
             curS = -1
             if (programmatic) {
                 linesDirty = true
@@ -276,9 +293,11 @@ class EditorView @JvmOverloads constructor(
                     }
                 }
             }
+            if (isLoadingContent) return
             if (showLineNumbers) refreshGutterWidth(false)
             updateBracketMatch()
-            scheduleTokenize(if (programmatic) 0L else 250L)
+            // The bigger the document, the longer we wait for a typing pause before re-tokenizing.
+            scheduleTokenize(if (programmatic) 0L else min(900L, 250L + sb.length / 1000))
             onEdited?.invoke()
         }
 
@@ -483,6 +502,9 @@ class EditorView @JvmOverloads constructor(
         setHorizontallyScrolling(false)
         isVerticalScrollBarEnabled = false
         setLineSpacing(0f, 1.1f)
+        // Fast line breaking: code does not need optimal paragraph layout or hyphenation.
+        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         filters = arrayOf(inputFilter)
         addTextChangedListener(watcher)
         bubbleTextPaint.textSize = dp(13f)
@@ -519,6 +541,7 @@ class EditorView @JvmOverloads constructor(
         gutterPaint.textSize = textSize * 0.9f
         refreshGutterWidth(true)
         invalidate()
+        scheduleSpans(60L)
     }
 
     fun indentUnit(): String = if (useSpaces) " ".repeat(tabSize) else "\t"
@@ -529,6 +552,7 @@ class EditorView @JvmOverloads constructor(
         blockColon = (l.name == "Python" || l.name == "YAML")
         tokens = IntArray(0)
         tokensVersion = -1
+        dirtyFrom = 0
         clearSyntaxSpans()
         scheduleTokenize(0L)
     }
@@ -538,9 +562,31 @@ class EditorView @JvmOverloads constructor(
         uiHandler.postDelayed(tokenizeRunnable, delay)
     }
 
+    /** Forces the highlight spans to be rebuilt (theme, find, zoom, new tokens). */
     fun scheduleSpans(delay: Long = 40L) {
+        spansDirty = true
         uiHandler.removeCallbacks(spansRunnable)
+        spansPosted = true
         uiHandler.postDelayed(spansRunnable, delay)
+    }
+
+    /** Scrolling: only rebuilds spans once the view has left the area that already has them. */
+    private fun scheduleScrollSpans() {
+        if (spansPosted || spansCoverView()) return
+        spansPosted = true
+        uiHandler.postDelayed(spansRunnable, 40L)
+    }
+
+    private fun spansCoverView(): Boolean {
+        if (spansDirty) return false
+        val l = layout ?: return true
+        val h = height
+        if (h <= 0) return true
+        val top = scrollY
+        val bot = scrollY + h
+        val okTop = appliedTop <= 0 || top >= appliedTop + h / 2
+        val okBot = appliedBottom >= l.height || bot <= appliedBottom - h / 2
+        return okTop && okBot
     }
 
     private fun tokenizeNow() {
@@ -549,21 +595,33 @@ class EditorView @JvmOverloads constructor(
         if (!l.hasSyntax || t.length > MAX_HIGHLIGHT) {
             tokens = IntArray(0)
             tokensVersion = editVersion
+            dirtyFrom = 0
             clearSyntaxSpans()
+            if (findPattern != null) scheduleSpans(0L)
             return
         }
         val v = editVersion
+        val d = dirtyFrom
+        val base = tokens
         val s = t.toString()
         worker.execute {
-            val tk = try {
-                l.tokenize(s)
+            if (v != editVersion || l !== lang) return@execute
+            val tk: IntArray? = try {
+                l.tokenizeFrom(s, d, base) { v != editVersion || l !== lang }
             } catch (e: Throwable) {
-                IntArray(0)
+                null
             }
             uiHandler.post {
                 if (v == editVersion && l === lang) {
-                    tokens = tk
+                    if (tk != null) {
+                        tokens = tk
+                        dirtyFrom = Int.MAX_VALUE
+                    } else {
+                        tokens = IntArray(0)
+                        dirtyFrom = 0
+                    }
                     tokensVersion = v
+                    spansDirty = true
                     applySpansNow()
                 }
             }
@@ -571,44 +629,90 @@ class EditorView @JvmOverloads constructor(
     }
 
     private fun clearSyntaxSpans() {
-        val t = text ?: return
-        for (sp in t.getSpans(0, t.length, SyntaxSpan::class.java)) t.removeSpan(sp)
+        val t = text
+        if (t != null) for (sp in appliedSyntax) t.removeSpan(sp)
+        appliedSyntax.clear()
+        spansDirty = true
+    }
+
+    private fun clearFindSpans(t: Editable) {
+        for (sp in appliedFind) t.removeSpan(sp)
+        appliedFind.clear()
     }
 
     private fun applySpansNow() {
         val t = text ?: return
         val l = layout ?: return
         val th = edTheme ?: return
-        if (t.length == 0) return
-        for (sp in t.getSpans(0, t.length, SyntaxSpan::class.java)) t.removeSpan(sp)
-        for (sp in t.getSpans(0, t.length, FindSpan::class.java)) t.removeSpan(sp)
+        if (t.length == 0) {
+            clearSyntaxSpans()
+            clearFindSpans(t)
+            spansDirty = false
+            return
+        }
+        val h = height
+        if (h <= 0) return
+        if (spansCoverView()) return
 
-        val first = l.getLineForVertical(max(0, scrollY - height))
-        val last = l.getLineForVertical(max(0, scrollY + 2 * height))
+        // Big documents get a smaller highlighted window so each update touches fewer spans.
+        val big = t.length > 150_000
+        val wTop = max(0, scrollY - (if (big) h else 2 * h))
+        val wBottom = scrollY + (if (big) 2 * h else 3 * h)
+        val first = l.getLineForVertical(wTop)
+        val last = l.getLineForVertical(wBottom)
         val ws = l.getLineStart(first)
         val we = min(l.getLineEnd(last), t.length)
 
-        val tk = tokens
-        if (tk.isNotEmpty() && tokensVersion == editVersion) {
-            val n = tk.size / 3
-            var lo = 0
-            var hi = n
-            while (lo < hi) {
-                val mid = (lo + hi) ushr 1
-                if (tk[mid * 3 + 1] <= ws) lo = mid + 1 else hi = mid
-            }
-            var i = lo
-            while (i < n) {
-                val s = tk[i * 3]
-                if (s >= we) break
-                val e = tk[i * 3 + 1]
-                if (e <= t.length && s < e) {
-                    t.setSpan(SyntaxSpan(th.colorFor(tk[i * 3 + 2])), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // Syntax spans are only touched when the tokens match the text; otherwise the old (shifted) ones stay.
+        // Spans that are still correct (same range, same colour) are kept, so an edit only changes a few of them.
+        if (tokensVersion == editVersion) {
+            val old = HashMap<Long, SyntaxSpan>(appliedSyntax.size * 2 + 16)
+            for (sp in appliedSyntax) {
+                val os = t.getSpanStart(sp)
+                val oe = t.getSpanEnd(sp)
+                if (os < 0) continue
+                if (oe <= os) {
+                    t.removeSpan(sp)
+                    continue
                 }
-                i++
+                old[(os.toLong() shl 32) or oe.toLong()] = sp
             }
+            val keep = ArrayList<SyntaxSpan>(old.size + 64)
+            val tk = tokens
+            if (tk.isNotEmpty()) {
+                val n = tk.size / 3
+                var lo = 0
+                var hi = n
+                while (lo < hi) {
+                    val mid = (lo + hi) ushr 1
+                    if (tk[mid * 3 + 1] <= ws) lo = mid + 1 else hi = mid
+                }
+                var i = lo
+                while (i < n) {
+                    val s = tk[i * 3]
+                    if (s >= we) break
+                    val e = tk[i * 3 + 1]
+                    if (e <= t.length && s < e) {
+                        val color = th.colorFor(tk[i * 3 + 2])
+                        val ex = old.remove((s.toLong() shl 32) or e.toLong())
+                        if (ex != null && ex.foregroundColor == color) {
+                            keep.add(ex)
+                        } else {
+                            if (ex != null) t.removeSpan(ex)
+                            val sp = SyntaxSpan(color)
+                            t.setSpan(sp, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            keep.add(sp)
+                        }
+                    }
+                    i++
+                }
+            }
+            for (sp in old.values) t.removeSpan(sp)
+            appliedSyntax.clear()
+            appliedSyntax.addAll(keep)
         }
 
+        clearFindSpans(t)
         val fp = findPattern
         if (fp != null) {
             try {
@@ -619,7 +723,9 @@ class EditorView @JvmOverloads constructor(
                 var count = 0
                 while (m.find() && count < 500) {
                     if (m.end() > m.start()) {
-                        t.setSpan(FindSpan(th.findMatch), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        val sp = FindSpan(th.findMatch)
+                        t.setSpan(sp, m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        appliedFind.add(sp)
                         count++
                     }
                 }
@@ -627,9 +733,77 @@ class EditorView @JvmOverloads constructor(
                 // ignore bad pattern / stack issues
             }
         }
+        appliedTop = wTop
+        appliedBottom = wBottom
+        spansDirty = false
     }
 
     // ---- content ----
+    private var chunkGen = 0
+
+    /** True while [setContentChunked] is still filling the editor; the text is incomplete then. */
+    @Volatile
+    var isLoadingContent = false
+        private set
+
+    /**
+     * Loads big text in slices (cut at line ends) across frames, so the UI stays alive and the caller
+     * can show real progress. Edit bookkeeping is skipped meanwhile and done once at the end.
+     */
+    fun setContentChunked(s: String, onProgress: (Int, Int) -> Unit, onDone: () -> Unit, onFail: () -> Unit) {
+        val gen = ++chunkGen
+        programmatic = true
+        isLoadingContent = true
+        try {
+            setText("")
+        } catch (e: OutOfMemoryError) {
+            programmatic = false
+            isLoadingContent = false
+            onFail()
+            return
+        }
+        curS = -1
+        val n = s.length
+        var pos = 0
+        val step = object : Runnable {
+            override fun run() {
+                if (gen != chunkGen) return
+                try {
+                    val t0 = SystemClock.uptimeMillis()
+                    do {
+                        var end = min(n, pos + 64 * 1024)
+                        if (end < n) {
+                            val nl = s.indexOf('\n', end)
+                            end = if (nl < 0) n else nl + 1
+                        }
+                        append(s, pos, end)
+                        pos = end
+                    } while (pos < n && SystemClock.uptimeMillis() - t0 < 12L)
+                } catch (e: OutOfMemoryError) {
+                    programmatic = false
+                    isLoadingContent = false
+                    onFail()
+                    return
+                }
+                onProgress(pos, n)
+                if (pos < n) {
+                    postOnAnimation(this)
+                } else {
+                    programmatic = false
+                    isLoadingContent = false
+                    curS = -1
+                    linesDirty = true
+                    dirtyFrom = 0
+                    tokens = IntArray(0)
+                    tokensVersion = -1
+                    scheduleTokenize(0L)
+                    onDone()
+                }
+            }
+        }
+        postOnAnimation(step)
+    }
+
     fun setContent(s: String) {
         programmatic = true
         try {
@@ -779,7 +953,7 @@ class EditorView @JvmOverloads constructor(
     override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
         super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
         thumbUntil = SystemClock.uptimeMillis() + 1200L
-        scheduleSpans(40L)
+        scheduleScrollSpans()
         invalidate()
     }
 

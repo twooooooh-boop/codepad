@@ -172,7 +172,9 @@ class MainActivity : AppCompatActivity() {
         setupUi2()
         applySettings()
 
-        editor.onCaretMoved = { updateStatus() }
+        editor.onCaretMoved = {
+            if (editor.buffer.length > 100_000) postStatus() else updateStatus()
+        }
         editor.onEdited = { onEdited() }
         editor.onZoom = { size -> prefs.edit().putFloat("font", size).apply() }
 
@@ -656,6 +658,7 @@ class MainActivity : AppCompatActivity() {
             d.vHex = viewer.hexMode
             return
         }
+        if (editor.isLoadingContent) return
         d.content = editor.buffer.toString()
         d.selStart = editor.selectionStart
         d.selEnd = editor.selectionEnd
@@ -694,19 +697,69 @@ class MainActivity : AppCompatActivity() {
         applyDocIndent(d)
         applyDocWrap(d)
         host.onLanguage(d.lang.name)
+        if (d.content.length >= chunkLoadMin) {
+            loadChunked(d)
+            return
+        }
         try {
             editor.setContent(d.content)
         } catch (e: OutOfMemoryError) {
             editor.setContent("")
+            loadPanel?.dismiss()
+            loadPanel = null
             toast("Not enough memory to open " + d.name + " in the editor")
             removeDoc(d)
             return
         }
+        finishShowInEditor(d)
+    }
+
+    private fun finishShowInEditor(d: Doc) {
+        loadPanel?.dismiss()
+        loadPanel = null
         val len = editor.buffer.length
         editor.setSelection(d.selStart.coerceIn(0, len), d.selEnd.coerceIn(0, len))
         editor.requestFocus()
         find.onDocChanged()
         refreshAll()
+    }
+
+    // Documents at least this long are loaded in slices behind a progress panel.
+    private val chunkLoadMin = 300_000
+    private var loadPanel: LoadPanel? = null
+    private var chunkToken = 0
+
+    private fun loadChunked(d: Doc) {
+        val panel = loadPanel ?: LoadPanel(this, d.name, null).also { it.show() }
+        loadPanel = panel
+        panel.lockCancel()
+        val token = ++chunkToken
+        editor.visibility = View.INVISIBLE
+        editor.setContentChunked(
+            d.content,
+            { done, total -> if (token == chunkToken) panel.building(done, total) },
+            {
+                if (token == chunkToken) {
+                    editor.visibility = View.VISIBLE
+                    if (active === d) {
+                        finishShowInEditor(d)
+                    } else {
+                        loadPanel = null
+                        panel.dismiss()
+                    }
+                }
+            },
+            {
+                if (token == chunkToken) {
+                    loadPanel = null
+                    panel.dismiss()
+                    editor.visibility = View.VISIBLE
+                    editor.setContent("")
+                    toast("Not enough memory to open " + d.name + " in the editor")
+                    removeDoc(d)
+                }
+            }
+        )
     }
 
     private fun ensureLoaded(d: Doc, then: () -> Unit) {
@@ -919,13 +972,31 @@ class MainActivity : AppCompatActivity() {
         store.save(docs, max(0, docs.indexOf(active)))
     }
 
+    private val statusRunnable = Runnable { updateStatus() }
+    private val uiRefreshRunnable = Runnable {
+        refreshTabs()
+        updateUndoRedo()
+        updateStatus()
+    }
+
+    /** On big documents the status bar is refreshed after a short pause instead of on every keystroke. */
+    private fun postStatus() {
+        ui.removeCallbacks(statusRunnable)
+        ui.postDelayed(statusRunnable, 120L)
+    }
+
     private fun onEdited() {
         if (active == null) return
         ui.removeCallbacks(draftRunnable)
         ui.postDelayed(draftRunnable, if (editor.buffer.length > 500_000) 30000L else 4000L)
-        refreshTabs()
-        updateUndoRedo()
-        updateStatus()
+        if (editor.buffer.length > 100_000) {
+            ui.removeCallbacks(uiRefreshRunnable)
+            ui.postDelayed(uiRefreshRunnable, 150L)
+        } else {
+            refreshTabs()
+            updateUndoRedo()
+            updateStatus()
+        }
         find.onTextEdited()
     }
 
@@ -1700,11 +1771,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSpecial(uri: Uri, name: String, mode: Int) {
         status.text = "Loading…"
+        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        val panel = LoadPanel(this, name) { cancel.set(true) }
+        panel.show()
+        var lastPost = 0L
         io.execute {
             var res: FileIO.Loaded? = null
             var err: Throwable? = null
             try {
-                res = FileIO.read(contentResolver, uri, mode)
+                res = FileIO.read(contentResolver, uri, mode, { done, total ->
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastPost >= 50L || done >= total) {
+                        lastPost = now
+                        ui.post { panel.reading(done, total) }
+                    }
+                }, { cancel.get() })
             } catch (e: Throwable) {
                 err = e
             }
@@ -1712,9 +1793,15 @@ class MainActivity : AppCompatActivity() {
             val r = res
             val e2 = err
             ui.post {
-                if (r == null || r.kind != FileIO.KIND_TEXT) {
+                if (cancel.get()) {
+                    panel.dismiss()
+                    updateStatus()
+                } else if (r == null || r.kind != FileIO.KIND_TEXT) {
+                    panel.dismiss()
+                    updateStatus()
                     toast("Can't open $name: " + (e2?.message ?: "unknown error"))
                 } else {
+                    panel.decoding()
                     val label = if (mode == FileIO.MODE_HEAD) " (first 1 MB)" else " (text view)"
                     val d = if (r.partial) Doc(null, name + label) else Doc(uri, name)
                     d.content = r.text
@@ -1725,7 +1812,12 @@ class MainActivity : AppCompatActivity() {
                     if (!r.partial) d.diskTime = lm
                     docs.add(d)
                     rebuildTabs()
+                    loadPanel = panel
                     activate(d)
+                    if (active !== d) {
+                        loadPanel = null
+                        panel.dismiss()
+                    }
                     if (r.partial) toast("This is a partial copy. Saving asks for a new file name.")
                 }
             }

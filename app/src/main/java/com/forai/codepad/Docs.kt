@@ -154,7 +154,13 @@ object FileIO {
         return b.copyOf(end)
     }
 
-    fun read(cr: ContentResolver, uri: Uri, mode: Int = MODE_AUTO): Loaded {
+    fun read(
+        cr: ContentResolver,
+        uri: Uri,
+        mode: Int = MODE_AUTO,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        cancelled: (() -> Boolean)? = null
+    ): Loaded {
         val size = size(cr, uri)
         val ins = cr.openInputStream(uri) ?: throw IOException("Cannot open file")
         return ins.use { stream ->
@@ -180,6 +186,7 @@ object FileIO {
                 mode == MODE_FORCE && binary -> HEAD_BYTES
                 else -> MAX_BYTES
             }
+            val expected = if (size > 0) minOf(size, limit.toLong()) else -1L
             val bos = ByteArrayOutputStream()
             bos.write(head)
             var total = n0
@@ -203,6 +210,8 @@ object FileIO {
                     }
                     bos.write(buf, 0, n)
                     total += n
+                    onProgress?.invoke(total.toLong(), expected)
+                    if (cancelled != null && cancelled()) throw java.util.concurrent.CancellationException("Cancelled")
                 }
             }
             var bytes = bos.toByteArray()
