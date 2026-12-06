@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var toolbar: MaterialToolbar
     private lateinit var tabs: TabLayout
-    private lateinit var editor: EditorView
+    private lateinit var editor: EditorHost
     private lateinit var status: TextView
     private lateinit var symbolScroll: HorizontalScrollView
     private lateinit var symbolRow: LinearLayout
@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         root = findViewById(R.id.main)
         toolbar = findViewById(R.id.toolbar)
         tabs = findViewById(R.id.tabs)
-        editor = findViewById(R.id.editor)
+        editor = EditorHost(findViewById(R.id.editor), findViewById(R.id.fast_editor))
         status = findViewById(R.id.status)
         symbolScroll = findViewById(R.id.symbol_scroll)
         symbolRow = findViewById(R.id.symbol_row)
@@ -690,6 +690,9 @@ class MainActivity : AppCompatActivity() {
         }
         viewer.close()
         viewerPanel.visibility = View.GONE
+        // Big documents use the fast editor (own text engine, no lag); the rest keep the classic editor.
+        val fastMode = prefs.getBoolean("fast_editor", true) && d.content.length >= fastEditorMin
+        editor.setFastMode(fastMode)
         editor.visibility = View.VISIBLE
         welcomePanel.visibility = View.GONE
         editor.undoManager = d.undo
@@ -697,7 +700,7 @@ class MainActivity : AppCompatActivity() {
         applyDocIndent(d)
         applyDocWrap(d)
         host.onLanguage(d.lang.name)
-        if (d.content.length >= chunkLoadMin) {
+        if (!fastMode && d.content.length >= chunkLoadMin) {
             loadChunked(d)
             return
         }
@@ -724,7 +727,10 @@ class MainActivity : AppCompatActivity() {
         refreshAll()
     }
 
-    // Documents at least this long are loaded in slices behind a progress panel.
+    // Documents at least this long open in the fast editor.
+    private val fastEditorMin = 300_000
+
+    // Documents at least this long are loaded in slices behind a progress panel (classic editor only).
     private val chunkLoadMin = 300_000
     private var loadPanel: LoadPanel? = null
     private var chunkToken = 0

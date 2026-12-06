@@ -16,7 +16,7 @@ import kotlin.math.min
 
 class FindController(
     private val bar: View,
-    private val editor: EditorView,
+    private val editor: EditorHost,
     private val findInput: EditText,
     private val replaceInput: EditText,
     private val countView: TextView,

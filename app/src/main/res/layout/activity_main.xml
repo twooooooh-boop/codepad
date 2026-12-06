@@ -201,6 +201,12 @@
                 android:scrollbars="vertical"
                 android:textSize="14sp" />
 
+            <com.forai.codepad.FastEditor
+                android:id="@+id/fast_editor"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/viewer_panel"
                 android:layout_width="match_parent"
