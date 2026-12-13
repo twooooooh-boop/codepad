@@ -569,7 +569,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_ACTION_NONE
         val ic = BaseInputConnection(this, true)
-        val m = ic.editable
+        val m: Editable = ic.editable ?: return null
         val ws = max(0, min(anchor, caret) - WINDOW)
         val we = min(store.length, max(anchor, caret) + WINDOW)
         syncing = true
