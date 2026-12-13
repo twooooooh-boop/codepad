@@ -345,6 +345,7 @@ class MainActivity : AppCompatActivity() {
         if (editor.bracketMatch != cfg.bracketMatch) editor.bracketMatch = cfg.bracketMatch
         if (editor.showGuides != cfg.guides) editor.showGuides = cfg.guides
         if (editor.fontSp != cfg.font) editor.applyFontSize(cfg.font)
+        if (::viewer.isInitialized && viewer.fontSize != cfg.font) viewer.setFontSize(cfg.font)
         val m = toolbar.menu
         m.findItem(R.id.m_wrap)?.isChecked = editor.wordWrap
         m.findItem(R.id.m_lines)?.isChecked = editor.showLineNumbers
@@ -568,6 +569,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun changeFont(delta: Float) {
+        if (active?.viewer == true) {
+            viewer.zoomBy(delta)
+            return
+        }
         editor.applyFontSize(editor.fontSp + delta)
         prefs.edit().putFloat("font", editor.fontSp).apply()
     }
@@ -1637,6 +1642,11 @@ class MainActivity : AppCompatActivity() {
         val vEdit = findViewById<TextView>(R.id.viewer_edit)
         viewerButtons = listOf(viewerModeBtn, vFind, vGoto, vEdit)
         viewer.onStatus = { text -> viewerInfo.text = text }
+        viewer.setFontSize(cfg.font)
+        viewer.onZoom = { size ->
+            prefs.edit().putFloat("font", size).apply()
+            editor.applyFontSize(size)
+        }
         viewerModeBtn.setOnClickListener {
             viewer.toggleHex()
             updateViewerBar()

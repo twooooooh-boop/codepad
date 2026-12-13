@@ -15,6 +15,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import java.io.File
@@ -28,6 +29,7 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Opens a document as a seekable channel without loading it into memory. */
 object LargeFile {
@@ -109,6 +111,8 @@ class LargeFileView @JvmOverloads constructor(
     }
 
     var onStatus: ((String) -> Unit)? = null
+    var onZoom: ((Float) -> Unit)? = null
+    val fontSize: Float get() = fontSp
 
     private var opened: LargeFile.Opened? = null
     private var channel: FileChannel? = null
@@ -159,6 +163,50 @@ class LargeFileView @JvmOverloads constructor(
     }
 
     private fun dp(v: Float): Float = v * resources.displayMetrics.density
+
+    // ------------------------------------------------------------------ zoom
+
+    fun setFontSize(sp: Float) {
+        val v = sp.coerceIn(8f, 40f)
+        if (v == fontSp) return
+        val oldRowH = rowH
+        val oldCharW = charW
+        fontSp = v
+        ensureMetrics()
+        if (oldRowH > 0f) pxOffset *= rowH / oldRowH
+        if (oldCharW > 0f) hScroll *= charW / oldCharW
+        if (channel != null && hexMode) viewStart = align(viewStart)
+        windowDirty = true
+        invalidate()
+        postStatus()
+    }
+
+    fun zoomBy(delta: Float) {
+        val r = (fontSp + delta).coerceIn(8f, 40f)
+        if (r != fontSp) {
+            setFontSize(r)
+            onZoom?.invoke(r)
+        }
+    }
+
+    private var scaleAccum = 12f
+
+    private val scaler = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            scaleAccum = fontSp
+            return true
+        }
+
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(8f, 40f)
+            val r = (scaleAccum * 2f).roundToInt() / 2f
+            if (r != fontSp) {
+                setFontSize(r)
+                onZoom?.invoke(r)
+            }
+            return true
+        }
+    })
 
     // ------------------------------------------------------------------ lifecycle
 
@@ -594,6 +642,11 @@ class LargeFileView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        scaler.onTouchEvent(event)
+        if (scaler.isInProgress) {
+            flinger.abortAnimation()
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val now = SystemClock.uptimeMillis()

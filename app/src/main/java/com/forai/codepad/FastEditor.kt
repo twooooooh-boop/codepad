@@ -54,6 +54,16 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     // ---- settings (same names as EditorView; some are not used by this editor yet) ----
     var wordWrap = true
+        set(v) {
+            if (field == v) return
+            val top = if (height > 0 && lineH > 0) offsetOfRow(sy / lineH) else -1
+            field = v
+            rowsDirty = true
+            if (v) sx = 0
+            if (top >= 0) sy = rowOfOffset(top) * lineH
+            clampScroll()
+            invalidate()
+        }
     var tabSize = 4
     var useSpaces = true
     var showLineNumbers = true
@@ -104,6 +114,13 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     private var curE = -1
     private var caretOn = true
     private var sliceBuf = CharArray(256)
+    // word wrap: a logical line is cut into rows of rowsCols characters; rowStarts[i] = rows before line i
+    private var rowStarts = IntArray(16)
+    private var rowsDirty = true
+    private var rowsCols = 80
+    private var rowsLines = -1
+    private var visLn = IntArray(64)
+    private var visSeg = IntArray(64)
     private var scaleAccum = 14f
     private var dragSelecting = false
     private var actionMode: ActionMode? = null
@@ -195,6 +212,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val oldCharW = charW
         val topLine = if (oldLineH > 0) sy.toFloat() / oldLineH else 0f
         val leftCol = if (oldCharW > 0f) sx / oldCharW else 0f
+        val topOff = if (wordWrap && height > 0 && oldLineH > 0) offsetOfRow(sy / oldLineH) else -1
         fontSp = sp.coerceIn(8f, 40f)
         textPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp, resources.displayMetrics)
         gutterPaint.textSize = textPaint.textSize * 0.9f
@@ -205,6 +223,11 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         baseline = -fm.ascent + (lineH - h) / 2f
         sy = (topLine * lineH).toInt()
         sx = (leftCol * charW).toInt()
+        rowsDirty = true
+        if (topOff >= 0) {
+            sx = 0
+            sy = rowOfOffset(topOff) * lineH
+        }
         clampScroll()
         invalidate()
     }
@@ -217,8 +240,8 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     private fun textLeft(): Float = gutterWidth() + dp(4f)
 
-    private fun maxSy(): Int = max(0, store.lineCount * lineH - height + lineH * 2)
-    private fun maxSx(): Int = max(0, ((maxCol + 4) * charW + textLeft() - width).toInt())
+    private fun maxSy(): Int = max(0, totalRows() * lineH - height + lineH * 2)
+    private fun maxSx(): Int = if (wordWrap) 0 else max(0, ((maxCol + 4) * charW + textLeft() - width).toInt())
 
     private fun clampScroll() {
         sy = sy.coerceIn(0, maxSy())
@@ -251,10 +274,95 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         return le
     }
 
+    // ---- word wrap helpers ----
+
+    private fun wrapColsNow(): Int = max(8, ((width - textLeft() - dp(6f)) / charW).toInt())
+
+    private fun ensureRows() {
+        if (!wordWrap) return
+        if (!rowsDirty && rowsLines == store.lineCount) return
+        val cols = wrapColsNow()
+        val n = store.lineCount
+        if (rowStarts.size < n + 1) rowStarts = IntArray(n + 1 + n / 8)
+        var acc = 0
+        for (i in 0 until n) {
+            rowStarts[i] = acc
+            val len = store.lineEnd(i) - store.lineStart(i)
+            acc += if (len <= cols) 1 else (len + cols - 1) / cols
+        }
+        rowStarts[n] = acc
+        rowsCols = cols
+        rowsLines = n
+        rowsDirty = false
+    }
+
+    private fun totalRows(): Int {
+        if (!wordWrap) return store.lineCount
+        ensureRows()
+        return rowStarts[store.lineCount]
+    }
+
+    private fun lineOfRow(vr: Int): Int {
+        var lo = 0
+        var hi = store.lineCount - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            if (rowStarts[mid] <= vr) lo = mid else hi = mid - 1
+        }
+        return lo
+    }
+
+    /** Which row of a line holds [off]. A caret at the very end of the line stays on the last row. */
+    private fun segOf(ls: Int, le: Int, off: Int): Int {
+        val len = le - ls
+        if (len <= rowsCols) return 0
+        return if (off >= le) (len - 1) / rowsCols else (off - ls) / rowsCols
+    }
+
+    private fun offsetOfRow(vr0: Int): Int {
+        if (!wordWrap) return store.lineStart(vr0.coerceIn(0, store.lineCount - 1))
+        ensureRows()
+        val vr = vr0.coerceIn(0, rowStarts[store.lineCount] - 1)
+        val ln = lineOfRow(vr)
+        return store.lineStart(ln) + (vr - rowStarts[ln]) * rowsCols
+    }
+
+    private fun rowOfOffset(off: Int): Int {
+        val ln = store.lineOf(off)
+        if (!wordWrap) return ln
+        ensureRows()
+        val ls = store.lineStart(ln)
+        return rowStarts[ln] + segOf(ls, store.lineEnd(ln), off)
+    }
+
+    /** Offset where the visual row holding [off] starts. */
+    private fun rowStartOf(off: Int): Int {
+        val ln = store.lineOf(off)
+        val ls = store.lineStart(ln)
+        if (!wordWrap) return ls
+        ensureRows()
+        return ls + segOf(ls, store.lineEnd(ln), off) * rowsCols
+    }
+
+    private fun rowEndOf(off: Int): Int {
+        val ln = store.lineOf(off)
+        val le = store.lineEnd(ln)
+        if (!wordWrap) return le
+        val s0 = rowStartOf(off)
+        val e = min(le, s0 + rowsCols)
+        return if (e < le) max(s0, e - 1) else le
+    }
+
     private fun offsetAt(x: Float, y: Float): Int {
-        val row = ((y + sy) / lineH).toInt().coerceIn(0, store.lineCount - 1)
+        val vr = ((y + sy) / lineH).toInt().coerceIn(0, totalRows() - 1)
         val col = max(0, ((x - textLeft() + sx) / charW + 0.5f).toInt())
-        return offsetForCol(store.lineStart(row), store.lineEnd(row), col)
+        if (!wordWrap) return offsetForCol(store.lineStart(vr), store.lineEnd(vr), col)
+        val ln = lineOfRow(vr)
+        val le = store.lineEnd(ln)
+        val segS = store.lineStart(ln) + (vr - rowStarts[ln]) * rowsCols
+        val segE = min(le, segS + rowsCols)
+        val o = offsetForCol(segS, segE, col)
+        return if (segE < le && o >= segE) max(segS, segE - 1) else o
     }
 
     // ------------------------------------------------------------------ drawing
@@ -265,68 +373,89 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val w = width.toFloat()
         val h = height
         canvas.drawColor(th.bg)
+        val wrap = wordWrap
         val lc = st.lineCount
+        val total = totalRows()
         val first = max(0, sy / lineH)
-        val last = min(lc - 1, (sy + h) / lineH)
+        val last = min(total - 1, (sy + h) / lineH)
         val tl = textLeft()
-        val c0 = max(0, (sx / charW).toInt())
+        val c0 = if (wrap) 0 else max(0, (sx / charW).toInt())
         val cols = ((w - tl) / charW).toInt() + 3
         val c1 = c0 + cols
         if (sliceBuf.size < cols + 1) sliceBuf = CharArray(cols + 64)
         val selA = min(anchor, caret)
         val selB = max(anchor, caret)
-        val caretLine = st.lineOf(caret)
+        val caretRow = rowOfOffset(caret)
         val fp = findPattern
         textPaint.color = th.fg
-        for (row in first..last) {
-            val top = (row * lineH - sy).toFloat()
+        var vr = first
+        var ln = if (wrap) lineOfRow(first) else first
+        var n = 0
+        while (vr <= last && ln < lc) {
+            val top = (vr * lineH - sy).toFloat()
             val bottom = top + lineH
-            val ls = st.lineStart(row)
-            val le = st.lineEnd(row)
-            if (row == caretLine && selA == selB) {
+            val ls = st.lineStart(ln)
+            val le = st.lineEnd(ln)
+            val seg = if (wrap) vr - rowStarts[ln] else 0
+            val segS = if (wrap) ls + seg * rowsCols else ls
+            val segE = if (wrap) min(le, segS + rowsCols) else le
+            val lastSeg = segE >= le
+            if (n >= visLn.size) {
+                visLn = visLn.copyOf(n * 2)
+                visSeg = visSeg.copyOf(n * 2)
+            }
+            visLn[n] = ln
+            visSeg[n] = seg
+            n++
+            if (vr == caretRow && selA == selB) {
                 fill.color = th.currentLine
                 canvas.drawRect(0f, top, w, bottom, fill)
             }
-            val nl = if (row < lc - 1) 1 else 0
-            if (max(selA, ls) < min(selB, le + nl)) {
-                val xs = tl + colOf(ls, max(selA, ls)) * charW - sx
-                var xe = tl + colOf(ls, min(selB, le)) * charW - sx
-                if (selB > le && nl == 1) xe += charW
+            val nl = if (lastSeg && ln < lc - 1) 1 else 0
+            if (max(selA, segS) < min(selB, segE + nl)) {
+                val xs = tl + colOf(segS, max(selA, segS)) * charW - sx
+                var xe = tl + colOf(segS, min(selB, segE)) * charW - sx
+                if (selB > segE && nl == 1) xe += charW
                 fill.color = th.selection
                 canvas.drawRect(xs, top, xe, bottom, fill)
             }
-            if (fp != null) drawMatches(canvas, fp, ls, le, top, tl, th)
-            if (curS >= 0 && curE > curS && curS <= le && curE >= ls) {
-                val xs = tl + colOf(ls, max(curS, ls)) * charW - sx
-                val xe = tl + colOf(ls, min(curE, le)) * charW - sx
+            if (fp != null) drawMatches(canvas, fp, ls, le, segS, segE, top, tl, th)
+            if (curS >= 0 && curE > curS && curS < (if (lastSeg) segE + 1 else segE) && curE > segS) {
+                val xs = tl + colOf(segS, max(curS, segS)) * charW - sx
+                val xe = tl + colOf(segS, min(curE, segE)) * charW - sx
                 fill.color = (th.accent and 0x00FFFFFF) or 0x80000000.toInt()
                 canvas.drawRect(xs, top, max(xe, xs + charW / 2), bottom, fill)
             }
-            val len = buildSlice(ls, le, c0, c1)
+            val len = buildSlice(segS, segE, c0, c1)
             if (len > 0) canvas.drawText(sliceBuf, 0, len, tl - sx + c0 * charW, top + baseline, textPaint)
+            vr++
+            if (lastSeg) ln++
         }
         if (isFocused && caretOn) {
-            val top = caretLine * lineH - sy
-            val x = tl + colOf(st.lineStart(caretLine), caret) * charW - sx
+            val top = caretRow * lineH - sy
+            val x = tl + colOf(rowStartOf(caret), caret) * charW - sx
             fill.color = th.cursor
             canvas.drawRect(x, top.toFloat(), x + dp(2f), (top + lineH).toFloat(), fill)
         }
         if (showLineNumbers) {
             val gw = tl - dp(4f)
+            val caretLine = st.lineOf(caret)
             fill.color = th.gutterBg
             canvas.drawRect(0f, 0f, gw, h.toFloat(), fill)
             fill.color = (th.gutterFg and 0x00FFFFFF) or 0x40000000
             canvas.drawRect(gw - 1f, 0f, gw, h.toFloat(), fill)
-            for (row in first..last) {
-                gutterPaint.color = if (row == caretLine) th.fg else th.gutterFg
-                canvas.drawText((row + 1).toString(), gw - dp(8f), row * lineH - sy + baseline, gutterPaint)
+            for (i in 0 until n) {
+                if (visSeg[i] != 0) continue
+                val row = first + i
+                gutterPaint.color = if (visLn[i] == caretLine) th.fg else th.gutterFg
+                canvas.drawText((visLn[i] + 1).toString(), gw - dp(8f), row * lineH - sy + baseline, gutterPaint)
             }
         }
         drawScrollbar(canvas, th)
     }
 
     private fun drawScrollbar(canvas: Canvas, th: EditorTheme) {
-        val total = store.lineCount * lineH
+        val total = totalRows() * lineH
         if (total <= height) return
         val trackH = height.toFloat()
         val thumbH = max(dp(28f), trackH * height / total)
@@ -359,19 +488,24 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         return used
     }
 
-    private fun drawMatches(canvas: Canvas, p: Pattern, ls: Int, le: Int, top: Float, tl: Float, th: EditorTheme) {
-        val b = min(le, ls + 20000)
-        if (b <= ls) return
+    private fun drawMatches(canvas: Canvas, p: Pattern, ls: Int, le: Int, segS: Int, segE: Int, top: Float, tl: Float, th: EditorTheme) {
+        val a = if (wordWrap) max(ls, segS - 256) else ls
+        val b = if (wordWrap) min(le, segE + 256) else min(le, ls + 20000)
+        if (b <= a) return
         try {
-            val m = p.matcher(store.substring(ls, b))
+            val m = p.matcher(store.substring(a, b))
             var n = 0
             while (n < 200 && m.find()) {
                 if (m.end() > m.start()) {
-                    val xs = tl + colOf(ls, ls + m.start()) * charW - sx
-                    val xe = tl + colOf(ls, ls + m.end()) * charW - sx
-                    if (xe >= tl && xs <= width) {
-                        fill.color = th.findMatch
-                        canvas.drawRect(xs, top, xe, top + lineH, fill)
+                    val ms = max(a + m.start(), segS)
+                    val me = min(a + m.end(), segE)
+                    if (me > ms) {
+                        val xs = tl + colOf(segS, ms) * charW - sx
+                        val xe = tl + colOf(segS, me) * charW - sx
+                        if (xe >= tl && xs <= width) {
+                            fill.color = th.findMatch
+                            canvas.drawRect(xs, top, xe, top + lineH, fill)
+                        }
                     }
                 }
                 n++
@@ -390,6 +524,12 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (wordWrap && w != oldw) {
+            val top = if (!rowsDirty && lineH > 0) offsetOfRow(sy / lineH) else -1
+            rowsDirty = true
+            if (top >= 0) sy = rowOfOffset(top) * lineH
+            sx = 0
+        }
         clampScroll()
         post {
             revealCaret()
@@ -508,11 +648,11 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
                 return true
             }
             KeyEvent.KEYCODE_MOVE_HOME -> {
-                moveTo(if (ctrl) 0 else store.lineStart(row), shift)
+                moveTo(if (ctrl) 0 else rowStartOf(caret), shift)
                 return true
             }
             KeyEvent.KEYCODE_MOVE_END -> {
-                moveTo(if (ctrl) store.length else store.lineEnd(row), shift)
+                moveTo(if (ctrl) store.length else rowEndOf(caret), shift)
                 return true
             }
             KeyEvent.KEYCODE_PAGE_UP -> {
@@ -543,13 +683,33 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     }
 
     private fun moveVertical(dRows: Int, extend: Boolean) {
-        val row = store.lineOf(caret)
-        val col = colOf(store.lineStart(row), caret)
-        val nr = row + dRows
+        if (!wordWrap) {
+            val row = store.lineOf(caret)
+            val col = colOf(store.lineStart(row), caret)
+            val nr = row + dRows
+            val off = when {
+                nr < 0 -> 0
+                nr >= store.lineCount -> store.length
+                else -> offsetForCol(store.lineStart(nr), store.lineEnd(nr), col)
+            }
+            moveTo(off, extend)
+            return
+        }
+        val tr = totalRows()
+        val vr = rowOfOffset(caret)
+        val col = colOf(rowStartOf(caret), caret)
+        val nr = vr + dRows
         val off = when {
             nr < 0 -> 0
-            nr >= store.lineCount -> store.length
-            else -> offsetForCol(store.lineStart(nr), store.lineEnd(nr), col)
+            nr >= tr -> store.length
+            else -> {
+                val ln = lineOfRow(nr)
+                val le = store.lineEnd(ln)
+                val segS = store.lineStart(ln) + (nr - rowStarts[ln]) * rowsCols
+                val segE = min(le, segS + rowsCols)
+                val o = offsetForCol(segS, segE, col)
+                if (segE < le && o >= segE) max(segS, segE - 1) else o
+            }
         }
         moveTo(off, extend)
     }
@@ -593,6 +753,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val a = wStart + start
         val removed = store.substring(a, a + before)
         store.replace(a, a + before, added)
+        rowsDirty = true
         undoManager.record(a, removed, added)
         noteEdit(a)
         if (autoIndent && before == 0 && added == "\n") post { autoIndentAfterNewline(a) }
@@ -652,11 +813,16 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     private fun revealCaret() {
         if (height <= 0) return
-        val row = store.lineOf(caret)
+        val row = rowOfOffset(caret)
         val top = row * lineH
         if (top < sy) sy = top else if (top + lineH > sy + height) sy = top + lineH - height
+        if (wordWrap) {
+            sx = 0
+            clampScroll()
+            return
+        }
         val tl = textLeft()
-        val x = colOf(store.lineStart(row), caret) * charW
+        val x = colOf(store.lineStart(store.lineOf(caret)), caret) * charW
         val avail = width - tl
         if (x < sx) sx = max(0, (x - avail / 4).toInt()) else if (x + charW * 2 > sx + avail) sx = (x + charW * 2 - avail).toInt()
         clampScroll()
@@ -665,12 +831,12 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     fun revealOffset(off: Int) {
         if (height <= 0) return
         val o = off.coerceIn(0, store.length)
-        val row = store.lineOf(o)
+        val row = rowOfOffset(o)
         val top = row * lineH
         if (top < sy || top + lineH > sy + height) sy = top - height / 3
-        val x = colOf(store.lineStart(row), o) * charW
+        val x = colOf(store.lineStart(store.lineOf(o)), o) * charW
         val avail = width - textLeft()
-        if (x < sx || x > sx + avail - 20) sx = max(0, (x - avail / 3).toInt())
+        if (wordWrap) sx = 0 else if (x < sx || x > sx + avail - 20) sx = max(0, (x - avail / 3).toInt())
         clampScroll()
         invalidate()
     }
@@ -713,6 +879,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val b2 = b.coerceIn(a2, store.length)
         val removed = store.substring(a2, b2)
         store.replace(a2, b2, text)
+        rowsDirty = true
         undoManager.record(a2, removed, text)
         anchor = mapPos(anchor, a2, b2, text.length)
         caret = mapPos(caret, a2, b2, text.length)
@@ -805,6 +972,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     fun setContent(s: String) {
         store = TextStore(s)
+        rowsDirty = true
         anchor = 0
         caret = 0
         sx = 0
@@ -841,6 +1009,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     private fun applyEdit(start: Int, removeLen: Int, text: String) {
         val a = start.coerceIn(0, store.length)
         store.replace(a, min(store.length, a + removeLen), text)
+        rowsDirty = true
         anchor = a + text.length
         caret = anchor
         noteEdit(a)
@@ -908,8 +1077,8 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     }
 
     override fun contentRect(): Rect {
-        val row = store.lineOf(min(anchor, caret))
-        val x = (textLeft() + colOf(store.lineStart(row), min(anchor, caret)) * charW - sx).toInt()
+        val row = rowOfOffset(min(anchor, caret))
+        val x = (textLeft() + colOf(rowStartOf(min(anchor, caret)), min(anchor, caret)) * charW - sx).toInt()
         val y = row * lineH - sy
         return Rect(x, y, x + 2, y + lineH)
     }

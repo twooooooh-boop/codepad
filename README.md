@@ -36,6 +36,8 @@ the editor is filled in slices so the UI never freezes, and Cancel works while t
 Crash fix (v14): the editor no longer puts its text into Android's saved state (it crashed with TransactionTooLargeException
 on big documents when the app was stopped). Cancel and the Back key also work while the editor is being built.
 
+Word wrap (v18): the fast editor wraps long lines (cuts at the view width), pinch zoom + Font size +/- work in the read-only viewer and hex view, and Settings has a search box.
+
 Fix (v17): build error in FastEditor (nullable Editable).
 
 Zoom (v16): pinch or Font size +/- keeps the text position in the fast editor, Ctrl +/- works too; draft autosave now writes in the background.

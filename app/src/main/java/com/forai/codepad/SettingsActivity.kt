@@ -49,8 +49,83 @@ class SettingsActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ screen
 
+    private var query = ""
+    private var emptyNote: TextView? = null
+
+    private fun addSearchBox() {
+        val box = EditText(this)
+        box.hint = "Search settings"
+        box.setSingleLine()
+        box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        box.setTextColor(theme0.fg)
+        box.setHintTextColor(Ui.alpha(theme0.fg, 0x88))
+        box.background = Ui.rounded(this, theme0.gutterBg, 14)
+        box.setPadding(dp(16), dp(12), dp(16), dp(12))
+        box.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        box.setText(query)
+        box.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                query = s?.toString() ?: ""
+                applyFilter()
+            }
+        })
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(8)
+        content.addView(box, lp)
+    }
+
+    private fun textOf(v: android.view.View): String {
+        if (v is TextView) return v.text.toString()
+        if (v is android.view.ViewGroup) {
+            val sb = StringBuilder()
+            for (i in 0 until v.childCount) sb.append(textOf(v.getChildAt(i))).append(' ')
+            return sb.toString()
+        }
+        return ""
+    }
+
+    /** Hides every row that does not match the search text, and the sections left empty. */
+    private fun applyFilter() {
+        val q = query.trim().lowercase()
+        var header: TextView? = null
+        var headerText = ""
+        var anyShown = false
+        for (i in 1 until content.childCount) {
+            val v = content.getChildAt(i)
+            if (v === emptyNote) continue
+            if (v is TextView) {
+                if (v.typeface?.isBold == true) {
+                    header = v
+                    headerText = v.text.toString().lowercase()
+                } else {
+                    v.visibility = if (q.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                }
+            } else if (v is LinearLayout) {
+                var any = false
+                for (j in 0 until v.childCount) {
+                    val c = v.getChildAt(j)
+                    if (c !is TextView && c !is android.view.ViewGroup) {
+                        c.visibility = if (q.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                    } else {
+                        val hit = q.isEmpty() || headerText.contains(q) || textOf(c).lowercase().contains(q)
+                        c.visibility = if (hit) android.view.View.VISIBLE else android.view.View.GONE
+                        if (hit) any = true
+                    }
+                }
+                val vis = if (any) android.view.View.VISIBLE else android.view.View.GONE
+                v.visibility = vis
+                header?.visibility = vis
+                if (any) anyShown = true
+            }
+        }
+        emptyNote?.visibility = if (q.isNotEmpty() && !anyShown) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
     private fun render() {
         content.removeAllViews()
+        addSearchBox()
         cards = Ui.Cards(this, theme0, content)
 
         cards.header("Extensions")
@@ -113,6 +188,16 @@ class SettingsActivity : AppCompatActivity() {
 
         cards.header("About")
         cards.clickRow("CodePad", aboutLine()) { showAbout() }
+
+        val none = TextView(this)
+        none.text = "No settings match your search."
+        none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        none.setTextColor(Ui.alpha(theme0.fg, 0x99))
+        none.setPadding(dp(8), dp(24), dp(8), dp(8))
+        none.visibility = android.view.View.GONE
+        content.addView(none)
+        emptyNote = none
+        applyFilter()
     }
 
     private fun indentationLabel(): String =
