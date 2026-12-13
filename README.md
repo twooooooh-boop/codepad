@@ -36,6 +36,8 @@ the editor is filled in slices so the UI never freezes, and Cancel works while t
 Crash fix (v14): the editor no longer puts its text into Android's saved state (it crashed with TransactionTooLargeException
 on big documents when the app was stopped). Cancel and the Back key also work while the editor is being built.
 
+Zoom (v16): pinch or Font size +/- keeps the text position in the fast editor, Ctrl +/- works too; draft autosave now writes in the background.
+
 Fast editor (v15): documents of 300 KB or more open in FastEditor, a custom view with its own text engine (gap buffer + line index,
 only visible lines are drawn, no word wrap, no syntax colours yet). Typing and scrolling cost the same at any file size.
 Smaller documents keep the classic editor. Turn it off with the "fast_editor" boolean preference (default true).
