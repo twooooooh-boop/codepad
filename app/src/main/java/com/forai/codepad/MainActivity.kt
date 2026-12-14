@@ -176,7 +176,10 @@ class MainActivity : AppCompatActivity() {
             if (editor.buffer.length > 100_000) postStatus() else updateStatus()
         }
         editor.onEdited = { onEdited() }
-        editor.onZoom = { size -> prefs.edit().putFloat("font", size).apply() }
+        editor.onZoom = { size ->
+            prefs.edit().putFloat("font", size).apply()
+            showZoom(size)
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -549,8 +552,8 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.m_indentation -> pickIndentation()
             R.id.m_theme -> pickTheme()
-            R.id.m_fontup -> changeFont(1f)
-            R.id.m_fontdown -> changeFont(-1f)
+            R.id.m_fontup -> changeFont(1.4f)
+            R.id.m_fontdown -> changeFont(-1.4f)
             R.id.m_lang -> pickLanguage()
             R.id.m_enc -> pickEncoding()
             R.id.m_eol -> pickLineEnding()
@@ -575,6 +578,16 @@ class MainActivity : AppCompatActivity() {
         }
         editor.applyFontSize(editor.fontSp + delta)
         prefs.edit().putFloat("font", editor.fontSp).apply()
+        showZoom(editor.fontSp)
+    }
+
+    private var zoomToast: Toast? = null
+
+    /** Shows the zoom as a percentage; 14sp (the default size) is 100%, range 10% to 500%. */
+    private fun showZoom(sp: Float) {
+        zoomToast?.cancel()
+        zoomToast = Toast.makeText(this, "${Math.round(sp / 14f * 100f)}%", Toast.LENGTH_SHORT)
+        zoomToast?.show()
     }
 
     private fun toggleComment() {
@@ -1648,6 +1661,7 @@ class MainActivity : AppCompatActivity() {
         viewer.onZoom = { size ->
             prefs.edit().putFloat("font", size).apply()
             editor.applyFontSize(size)
+            showZoom(size)
         }
         viewerModeBtn.setOnClickListener {
             viewer.toggleHex()

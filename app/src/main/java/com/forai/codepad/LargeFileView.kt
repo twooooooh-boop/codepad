@@ -167,7 +167,7 @@ class LargeFileView @JvmOverloads constructor(
     // ------------------------------------------------------------------ zoom
 
     fun setFontSize(sp: Float) {
-        val v = sp.coerceIn(8f, 40f)
+        val v = sp.coerceIn(1.4f, 70f)
         if (v == fontSp) return
         val oldRowH = rowH
         val oldCharW = charW
@@ -182,7 +182,7 @@ class LargeFileView @JvmOverloads constructor(
     }
 
     fun zoomBy(delta: Float) {
-        val r = (fontSp + delta).coerceIn(8f, 40f)
+        val r = (fontSp + delta).coerceIn(1.4f, 70f)
         if (r != fontSp) {
             setFontSize(r)
             onZoom?.invoke(r)
@@ -198,8 +198,8 @@ class LargeFileView @JvmOverloads constructor(
         }
 
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(8f, 40f)
-            val r = (scaleAccum * 2f).roundToInt() / 2f
+            scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(1.4f, 70f)
+            val r = (scaleAccum / 0.7f).roundToInt() * 0.7f
             if (r != fontSp) {
                 setFontSize(r)
                 onZoom?.invoke(r)

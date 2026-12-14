@@ -161,7 +161,7 @@ class AppSettings(ctx: Context) {
         val o = JSONObject(json)
         var n = 0
         if (o.has("theme") && Themes.byName(o.optString("theme")) != null) { theme = o.getString("theme"); n++ }
-        if (o.has("fontSize")) { font = o.getDouble("fontSize").toFloat().coerceIn(8f, 40f); n++ }
+        if (o.has("fontSize")) { font = o.getDouble("fontSize").toFloat().coerceIn(1.4f, 70f); n++ }
         if (o.has("wordWrap")) { wrap = o.getBoolean("wordWrap"); n++ }
         if (o.has("lineNumbers")) { lines = o.getBoolean("lineNumbers"); n++ }
         if (o.has("autoIndent")) { autoIndent = o.getBoolean("autoIndent"); n++ }

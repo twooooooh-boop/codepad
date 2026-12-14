@@ -184,8 +184,8 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         }
 
         override fun onScale(factor: Float) {
-            scaleAccum = (scaleAccum * factor).coerceIn(8f, 40f)
-            val r = (scaleAccum * 2f).roundToInt() / 2f
+            scaleAccum = (scaleAccum * factor).coerceIn(1.4f, 70f)
+            val r = (scaleAccum / 0.7f).roundToInt() * 0.7f
             if (r != fontSp) {
                 applyFontSize(r)
                 onZoom?.invoke(r)
@@ -213,7 +213,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val topLine = if (oldLineH > 0) sy.toFloat() / oldLineH else 0f
         val leftCol = if (oldCharW > 0f) sx / oldCharW else 0f
         val topOff = if (wordWrap && height > 0 && oldLineH > 0) offsetOfRow(sy / oldLineH) else -1
-        fontSp = sp.coerceIn(8f, 40f)
+        fontSp = sp.coerceIn(1.4f, 70f)
         textPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp, resources.displayMetrics)
         gutterPaint.textSize = textPaint.textSize * 0.9f
         charW = textPaint.measureText("0")
@@ -604,11 +604,11 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
                     return true
                 }
                 KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> {
-                    zoomBy(1f)
+                    zoomBy(1.4f)
                     return true
                 }
                 KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
-                    zoomBy(-1f)
+                    zoomBy(-1.4f)
                     return true
                 }
             }
@@ -675,7 +675,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     }
 
     fun zoomBy(delta: Float) {
-        val r = (fontSp + delta).coerceIn(8f, 40f)
+        val r = (fontSp + delta).coerceIn(1.4f, 70f)
         if (r != fontSp) {
             applyFontSize(r)
             onZoom?.invoke(r)

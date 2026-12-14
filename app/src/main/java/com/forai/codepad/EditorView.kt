@@ -252,8 +252,8 @@ class EditorView @JvmOverloads constructor(
         }
 
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(8f, 40f)
-            val r = (scaleAccum * 2f).roundToInt() / 2f
+            scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(1.4f, 70f)
+            val r = (scaleAccum / 0.7f).roundToInt() * 0.7f
             if (r != fontSp) {
                 applyFontSize(r)
                 onZoom?.invoke(r)
@@ -540,7 +540,7 @@ class EditorView @JvmOverloads constructor(
     }
 
     fun applyFontSize(sp: Float) {
-        fontSp = sp.coerceIn(8f, 40f)
+        fontSp = sp.coerceIn(1.4f, 70f)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSp)
         gutterPaint.textSize = textSize * 0.9f
         refreshGutterWidth(true)
