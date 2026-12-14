@@ -1526,6 +1526,8 @@ class MainActivity : AppCompatActivity() {
 
     /** The "more" menu: grouped, with section headers and dividers. */
     private fun showMoreMenu() {
+        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)
         val sections = listOf(
             "File" to listOf(R.id.m_new, R.id.m_open, R.id.m_open_folder, R.id.m_quick_open, R.id.m_save_as, R.id.m_save_all, R.id.m_recent, R.id.m_close, R.id.m_close_others, R.id.m_close_all),
             "Edit" to listOf(R.id.m_dup, R.id.m_del, R.id.m_up, R.id.m_down, R.id.m_selline, R.id.m_comment, R.id.m_indent, R.id.m_unindent, R.id.m_tools),
