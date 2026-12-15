@@ -185,7 +185,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
         override fun onScale(factor: Float) {
             scaleAccum = (scaleAccum * factor).coerceIn(1.4f, 70f)
-            val r = (scaleAccum / 0.7f).roundToInt() * 0.7f
+            val r = (scaleAccum / 0.14f).roundToInt() * 0.14f
             if (r != fontSp) {
                 applyFontSize(r)
                 onZoom?.invoke(r)

@@ -36,6 +36,8 @@ the editor is filled in slices so the UI never freezes, and Cancel works while t
 Crash fix (v14): the editor no longer puts its text into Android's saved state (it crashed with TransactionTooLargeException
 on big documents when the app was stopped). Cancel and the Back key also work while the editor is being built.
 
+Zoom (v21): per-file zoom (remembered), zoom bar before TAB (zoom in, value, zoom out; tap the value for a custom 10-500% dialog with Reset), live percentage badge, Settings: Starting zoom and Zoom step.
+
 Zoom (v20): shows the zoom as a percentage (14sp = 100%), range 10% to 500%.
 
 Fix (v19): three-dot menu hides the keyboard.

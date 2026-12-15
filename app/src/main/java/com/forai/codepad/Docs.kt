@@ -36,6 +36,7 @@ class Doc(var uri: Uri?, var name: String, val id: String = UUID.randomUUID().to
     var viewer: Boolean = false
     var vStart: Long = 0L
     var vHex: Boolean = false
+    var zoom: Int? = null
     var forceWrap: Boolean = false
     var indentSpaces: Boolean? = null
     var indentSize: Int = 4
@@ -346,6 +347,7 @@ class SessionStore(ctx: Context) {
                 o.put("viewer", d.viewer)
                 o.put("vstart", d.vStart)
                 o.put("vhex", d.vHex)
+                d.zoom?.let { o.put("zoom", it) }
                 val needDraft = d.loaded && (d.uri == null || d.isModified)
                 o.put("draft", needDraft)
                 if (needDraft) {
@@ -388,6 +390,7 @@ class SessionStore(ctx: Context) {
                 d.viewer = o.optBoolean("viewer", false)
                 d.vStart = o.optLong("vstart", 0L)
                 d.vHex = o.optBoolean("vhex", false)
+                if (o.has("zoom")) d.zoom = o.optInt("zoom", 100).coerceIn(10, 500)
                 if (d.viewer) d.loaded = true
                 if (o.optBoolean("draft", false)) {
                     val f = File(dir, d.id + ".txt")

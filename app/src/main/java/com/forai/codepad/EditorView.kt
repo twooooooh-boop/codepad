@@ -253,7 +253,7 @@ class EditorView @JvmOverloads constructor(
 
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             scaleAccum = (scaleAccum * detector.scaleFactor).coerceIn(1.4f, 70f)
-            val r = (scaleAccum / 0.7f).roundToInt() * 0.7f
+            val r = (scaleAccum / 0.14f).roundToInt() * 0.14f
             if (r != fontSp) {
                 applyFontSize(r)
                 onZoom?.invoke(r)

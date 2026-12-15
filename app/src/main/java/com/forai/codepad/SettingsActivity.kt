@@ -135,7 +135,12 @@ class SettingsActivity : AppCompatActivity() {
 
         cards.header("Appearance")
         cards.clickRow("Theme", cfg.theme ?: "Automatic (follows system)") { pickTheme() }
-        cards.clickRow("Font size", cfg.font.toInt().toString() + " sp") { pickFont() }
+        cards.clickRow("Starting zoom", "${cfg.startZoom}% - where every file starts (100% is normal)") {
+            pickNumber("Starting zoom", cfg.startZoom, 10, 500) { cfg.startZoom = it; render() }
+        }
+        cards.clickRow("Zoom step", "${cfg.zoomStep}% per tap of the zoom buttons") {
+            pickNumber("Zoom step", cfg.zoomStep, 1, 100) { cfg.zoomStep = it; render() }
+        }
         cards.switchRow("Word wrap", null, cfg.wrap) { cfg.wrap = it }
         cards.switchRow("Line numbers", null, cfg.lines) { cfg.lines = it }
         cards.switchRow("Indent guides", "Vertical lines at each indentation level", cfg.guides) { cfg.guides = it }
@@ -271,18 +276,27 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun pickFont() {
-        val sizes = intArrayOf(10, 12, 13, 14, 15, 16, 18, 20, 24)
-        val names = sizes.map { "$it sp" }.toTypedArray()
-        val cur = sizes.indexOf(cfg.font.toInt())
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Font size")
-            .setSingleChoiceItems(names, cur) { dlg, which ->
-                cfg.font = sizes[which].toFloat()
-                dlg.dismiss()
-                render()
+    private fun pickNumber(title: String, current: Int, min: Int, max: Int, onOk: (Int) -> Unit) {
+        val input = EditText(this)
+        input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        input.filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+        input.hint = "$min - $max"
+        input.setText(current.toString())
+        input.setSelection(input.text.length)
+        val box = android.widget.FrameLayout(this)
+        box.setPadding(dp(24), dp(8), dp(24), 0)
+        box.addView(input)
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("$title ($min% - $max%)")
+            .setView(box)
+            .setPositiveButton("OK") { _, _ ->
+                val v = input.text.toString().trim().toIntOrNull()
+                if (v != null) onOk(v.coerceIn(min, max))
             }
-            .show()
+            .setNegativeButton("Cancel", null)
+            .create()
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg.show()
     }
 
     private fun pickIndentation() {

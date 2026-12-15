@@ -79,6 +79,13 @@ class MainActivity : AppCompatActivity() {
     private var untitledCounter = 1
     private var edTheme: EditorTheme = Themes.all[0]
     private val symbolViews = ArrayList<TextView>()
+    private var zoomGroup: LinearLayout? = null
+    private var zoomValue: TextView? = null
+    private var zoomInBtn: ImageView? = null
+    private var zoomOutBtn: ImageView? = null
+    private var zoomBadge: TextView? = null
+    private var badgeShown = 100
+    private var badgeAnim: android.animation.ValueAnimator? = null
     private var findViews: List<TextView> = emptyList()
     private var findInputs: List<EditText> = emptyList()
 
@@ -176,10 +183,7 @@ class MainActivity : AppCompatActivity() {
             if (editor.buffer.length > 100_000) postStatus() else updateStatus()
         }
         editor.onEdited = { onEdited() }
-        editor.onZoom = { size ->
-            prefs.edit().putFloat("font", size).apply()
-            showZoom(size)
-        }
+        editor.onZoom = { sp -> onUserZoom(sp) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -347,8 +351,7 @@ class MainActivity : AppCompatActivity() {
         if (editor.showWhitespace != cfg.showWhitespace) editor.showWhitespace = cfg.showWhitespace
         if (editor.bracketMatch != cfg.bracketMatch) editor.bracketMatch = cfg.bracketMatch
         if (editor.showGuides != cfg.guides) editor.showGuides = cfg.guides
-        if (editor.fontSp != cfg.font) editor.applyFontSize(cfg.font)
-        if (::viewer.isInitialized && viewer.fontSize != cfg.font) viewer.setFontSize(cfg.font)
+        applyDocZoom(active)
         val m = toolbar.menu
         m.findItem(R.id.m_wrap)?.isChecked = editor.wordWrap
         m.findItem(R.id.m_lines)?.isChecked = editor.showLineNumbers
@@ -378,6 +381,10 @@ class MainActivity : AppCompatActivity() {
             v.setTextColor(t.fg)
             v.background = Ui.rounded(this, t.bar, 8)
         }
+        zoomGroup?.background = Ui.rounded(this, t.bar, 8)
+        zoomValue?.setTextColor(t.fg)
+        zoomInBtn?.setColorFilter(t.fg)
+        zoomOutBtn?.setColorFilter(t.fg)
         btnNew.setColorFilter(t.barFg)
         btnOpen.setColorFilter(t.barFg)
         welcomePanel.setBackgroundColor(t.bg)
@@ -440,6 +447,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSymbols() {
         for (sym in symbols) {
+            if (sym == "TAB") buildZoomGroup()
             val b = TextView(this)
             b.text = sym
             b.gravity = Gravity.CENTER
@@ -455,6 +463,167 @@ class MainActivity : AppCompatActivity() {
             symbolRow.addView(b)
             symbolViews.add(b)
         }
+        setupZoomBadge()
+    }
+
+    // ------------------------------------------------------------------ zoom
+
+    private fun buildZoomGroup() {
+        val g = LinearLayout(this)
+        g.orientation = LinearLayout.HORIZONTAL
+        g.gravity = Gravity.CENTER_VERTICAL
+        val glp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+        glp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        g.layoutParams = glp
+        fun icon(res: Int, desc: String, dir: Int): ImageView {
+            val v = ImageView(this)
+            v.setImageResource(res)
+            v.contentDescription = desc
+            v.setPadding(dp(7), dp(7), dp(7), dp(7))
+            v.layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
+            v.isClickable = true
+            v.foreground = Ui.ripple(this)
+            v.setOnClickListener { zoomStep(dir) }
+            return v
+        }
+        val zin = icon(R.drawable.ic_zoom_in, "Zoom in", 1)
+        val zout = icon(R.drawable.ic_zoom_out, "Zoom out", -1)
+        val value = TextView(this)
+        value.gravity = Gravity.CENTER
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        value.setTypeface(value.typeface, android.graphics.Typeface.BOLD)
+        value.minWidth = dp(48)
+        value.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+        value.isClickable = true
+        value.foreground = Ui.ripple(this)
+        value.setOnClickListener { showZoomDialog() }
+        value.text = "${cfg.startZoom}%"
+        g.addView(zin)
+        g.addView(value)
+        g.addView(zout)
+        symbolRow.addView(g)
+        zoomGroup = g
+        zoomValue = value
+        zoomInBtn = zin
+        zoomOutBtn = zout
+    }
+
+    private fun setupZoomBadge() {
+        val area = findViewById<FrameLayout>(R.id.editor_area)
+        val b = TextView(this)
+        b.setTextColor(0xFFFFFFFF.toInt())
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+        b.setTypeface(b.typeface, android.graphics.Typeface.BOLD)
+        b.gravity = Gravity.CENTER
+        b.minWidth = dp(120)
+        b.setPadding(dp(24), dp(12), dp(24), dp(12))
+        b.background = Ui.rounded(this, 0xCC000000.toInt(), 18)
+        b.elevation = dp(8).toFloat()
+        b.visibility = View.GONE
+        area.addView(b, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        zoomBadge = b
+    }
+
+    private val hideBadge = Runnable {
+        zoomBadge?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction { zoomBadge?.visibility = View.GONE }?.start()
+    }
+
+    /** Our own live zoom readout: the number counts from the old value to the new one. */
+    private fun showZoomBadge(from: Int, to: Int) {
+        val b = zoomBadge ?: return
+        ui.removeCallbacks(hideBadge)
+        b.animate().cancel()
+        if (b.visibility != View.VISIBLE || b.alpha < 0.5f) {
+            badgeShown = from
+            b.text = "$from%"
+        }
+        b.visibility = View.VISIBLE
+        b.alpha = 1f
+        badgeAnim?.cancel()
+        val anim = android.animation.ValueAnimator.ofInt(badgeShown, to)
+        anim.duration = min(400L, max(120L, abs(to - badgeShown) * 4L))
+        anim.addUpdateListener {
+            badgeShown = it.animatedValue as Int
+            b.text = "$badgeShown%"
+        }
+        anim.start()
+        badgeAnim = anim
+        ui.postDelayed(hideBadge, 1000)
+    }
+
+    private fun docZoom(d: Doc?): Int = (d?.zoom ?: cfg.startZoom).coerceIn(10, 500)
+
+    private fun applyZoomPct(pct: Int) {
+        val sp = AppSettings.BASE_FONT * pct / 100f
+        if (abs(editor.fontSp - sp) > 0.01f) editor.applyFontSize(sp)
+        if (::viewer.isInitialized && abs(viewer.fontSize - sp) > 0.01f) viewer.setFontSize(sp)
+        zoomValue?.text = "$pct%"
+    }
+
+    private fun applyDocZoom(d: Doc?) = applyZoomPct(docZoom(d))
+
+    /** Called when a pinch or Ctrl +/- changed the font of the visible view. */
+    private fun onUserZoom(sp: Float) {
+        val d = active ?: return
+        val pct = Math.round(sp / AppSettings.BASE_FONT * 100f).coerceIn(10, 500)
+        val from = docZoom(d)
+        d.zoom = pct
+        zoomValue?.text = "$pct%"
+        showZoomBadge(from, pct)
+    }
+
+    private fun setZoom(pct0: Int) {
+        val d = active
+        if (d == null) {
+            toast("Open a file first")
+            return
+        }
+        val pct = pct0.coerceIn(10, 500)
+        val from = docZoom(d)
+        d.zoom = pct
+        applyZoomPct(pct)
+        showZoomBadge(from, pct)
+    }
+
+    private fun zoomStep(dir: Int) = setZoom(docZoom(active) + dir * cfg.zoomStep)
+
+    private fun resetZoom() {
+        val d = active ?: return
+        val from = docZoom(d)
+        d.zoom = null
+        val pct = docZoom(d)
+        applyZoomPct(pct)
+        showZoomBadge(from, pct)
+    }
+
+    private fun showZoomDialog() {
+        val d = active
+        if (d == null) {
+            toast("Open a file first")
+            return
+        }
+        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        val input = EditText(this)
+        input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        input.filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+        input.hint = "10 - 500"
+        input.setText(docZoom(d).toString())
+        input.setSelection(input.text.length)
+        val box = FrameLayout(this)
+        box.setPadding(dp(24), dp(8), dp(24), 0)
+        box.addView(input)
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("Zoom (10% - 500%)")
+            .setView(box)
+            .setPositiveButton("Apply") { _, _ ->
+                input.text.toString().trim().toIntOrNull()?.let { setZoom(it) }
+            }
+            .setNeutralButton("Reset") { _, _ -> resetZoom() }
+            .setNegativeButton("Cancel", null)
+            .create()
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg.show()
     }
 
     private fun onSymbol(s: String) {
@@ -572,22 +741,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun changeFont(delta: Float) {
-        if (active?.viewer == true) {
-            viewer.zoomBy(delta)
-            return
-        }
-        editor.applyFontSize(editor.fontSp + delta)
-        prefs.edit().putFloat("font", editor.fontSp).apply()
-        showZoom(editor.fontSp)
-    }
-
-    private var zoomToast: Toast? = null
-
-    /** Shows the zoom as a percentage; 14sp (the default size) is 100%, range 10% to 500%. */
-    private fun showZoom(sp: Float) {
-        zoomToast?.cancel()
-        zoomToast = Toast.makeText(this, "${Math.round(sp / 14f * 100f)}%", Toast.LENGTH_SHORT)
-        zoomToast?.show()
+        zoomStep(if (delta > 0f) 1 else -1)
     }
 
     private fun toggleComment() {
@@ -711,6 +865,7 @@ class MainActivity : AppCompatActivity() {
         // Big documents use the fast editor (own text engine, no lag); the rest keep the classic editor.
         val fastMode = prefs.getBoolean("fast_editor", true) && d.content.length >= fastEditorMin
         editor.setFastMode(fastMode)
+        applyDocZoom(d)
         editor.visibility = View.VISIBLE
         welcomePanel.visibility = View.GONE
         editor.undoManager = d.undo
@@ -1300,6 +1455,7 @@ class MainActivity : AppCompatActivity() {
         viewerPanel.visibility = View.GONE
         editor.visibility = View.GONE
         welcomePanel.visibility = View.VISIBLE
+        applyDocZoom(null)
         findBar.visibility = View.GONE
         renderStart()
         status.text = ""
@@ -1657,12 +1813,7 @@ class MainActivity : AppCompatActivity() {
         val vEdit = findViewById<TextView>(R.id.viewer_edit)
         viewerButtons = listOf(viewerModeBtn, vFind, vGoto, vEdit)
         viewer.onStatus = { text -> viewerInfo.text = text }
-        viewer.setFontSize(cfg.font)
-        viewer.onZoom = { size ->
-            prefs.edit().putFloat("font", size).apply()
-            editor.applyFontSize(size)
-            showZoom(size)
-        }
+        viewer.onZoom = { sp -> onUserZoom(sp) }
         viewerModeBtn.setOnClickListener {
             viewer.toggleHex()
             updateViewerBar()
@@ -1693,6 +1844,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showViewer(d: Doc) {
+        applyDocZoom(d)
         editor.visibility = View.GONE
         welcomePanel.visibility = View.GONE
         findBar.visibility = View.GONE

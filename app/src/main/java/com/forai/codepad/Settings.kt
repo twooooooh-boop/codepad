@@ -12,6 +12,9 @@ class AppSettings(ctx: Context) {
     val prefs: SharedPreferences = ctx.getSharedPreferences("codepad", Context.MODE_PRIVATE)
 
     companion object {
+        /** 14 sp is the 100% zoom size. */
+        const val BASE_FONT = 14f
+
         val DEFAULT_PAIRS: List<PairDef> = listOf(
             PairDef("(", ")"),
             PairDef("[", "]"),
@@ -22,7 +25,7 @@ class AppSettings(ctx: Context) {
         )
 
         private val KEYS = listOf(
-            "theme", "font", "wrap", "lines", "indent", "tabsize", "spaces", "autosave",
+            "theme", "font", "startzoom", "zoomstep", "wrap", "lines", "indent", "tabsize", "spaces", "autosave",
             "autoclose", "bracket", "guides", "trim", "finalnl", "pairs", "ws", "pairbs", "smoothcaret", "smoothsel"
         )
     }
@@ -33,9 +36,22 @@ class AppSettings(ctx: Context) {
             if (v == null) prefs.edit().remove("theme").apply() else prefs.edit().putString("theme", v).apply()
         }
 
+    /** Zoom a file starts at, in percent (10-500). Old installs get their former font size as a percentage. */
+    var startZoom: Int
+        get() = if (prefs.contains("startzoom")) prefs.getInt("startzoom", 100).coerceIn(10, 500)
+        else Math.round(prefs.getFloat("font", BASE_FONT) / BASE_FONT * 100f).coerceIn(10, 500)
+        set(v) = prefs.edit().putInt("startzoom", v.coerceIn(10, 500)).apply()
+
+    /** How much the zoom buttons change the zoom per tap, in percent. */
+    var zoomStep: Int
+        get() = prefs.getInt("zoomstep", 10).coerceIn(1, 100)
+        set(v) = prefs.edit().putInt("zoomstep", v.coerceIn(1, 100)).apply()
+
     var font: Float
-        get() = prefs.getFloat("font", 14f)
-        set(v) = prefs.edit().putFloat("font", v).apply()
+        get() = BASE_FONT * startZoom / 100f
+        set(v) {
+            startZoom = Math.round(v / BASE_FONT * 100f)
+        }
 
     var wrap: Boolean
         get() = prefs.getBoolean("wrap", true)
@@ -137,6 +153,8 @@ class AppSettings(ctx: Context) {
         o.put("version", 1)
         theme?.let { o.put("theme", it) }
         o.put("fontSize", font.toDouble())
+        o.put("startZoom", startZoom)
+        o.put("zoomStep", zoomStep)
         o.put("wordWrap", wrap)
         o.put("lineNumbers", lines)
         o.put("autoIndent", autoIndent)
@@ -162,6 +180,8 @@ class AppSettings(ctx: Context) {
         var n = 0
         if (o.has("theme") && Themes.byName(o.optString("theme")) != null) { theme = o.getString("theme"); n++ }
         if (o.has("fontSize")) { font = o.getDouble("fontSize").toFloat().coerceIn(1.4f, 70f); n++ }
+        if (o.has("startZoom")) { startZoom = o.getInt("startZoom"); n++ }
+        if (o.has("zoomStep")) { zoomStep = o.getInt("zoomStep"); n++ }
         if (o.has("wordWrap")) { wrap = o.getBoolean("wordWrap"); n++ }
         if (o.has("lineNumbers")) { lines = o.getBoolean("lineNumbers"); n++ }
         if (o.has("autoIndent")) { autoIndent = o.getBoolean("autoIndent"); n++ }
