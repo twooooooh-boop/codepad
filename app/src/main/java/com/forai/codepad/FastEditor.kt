@@ -194,6 +194,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     }))
 
     init {
+        scale.isQuickScaleEnabled = false
         isFocusable = true
         isFocusableInTouchMode = true
         isSaveEnabled = false

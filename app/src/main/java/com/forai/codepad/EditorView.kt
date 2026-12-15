@@ -262,6 +262,10 @@ class EditorView @JvmOverloads constructor(
         }
     })
 
+    init {
+        scaleDetector.isQuickScaleEnabled = false
+    }
+
     private val watcher = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
             if (programmatic || s == null) return

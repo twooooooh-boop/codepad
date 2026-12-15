@@ -208,6 +208,10 @@ class LargeFileView @JvmOverloads constructor(
         }
     })
 
+    init {
+        scaler.isQuickScaleEnabled = false
+    }
+
     // ------------------------------------------------------------------ lifecycle
 
     fun setTheme(t: EditorTheme) {
