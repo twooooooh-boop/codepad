@@ -1141,6 +1141,11 @@ class MainActivity : AppCompatActivity() {
                     if (!silent) toast("Saved ${d.name}")
                     refreshAll()
                     then?.invoke()
+                } else if (!silent && (e2 is SecurityException || (e2.message ?: "").contains("Permission Denial"))) {
+                    // The app that shared this file only gave read access (or the grant expired).
+                    // Ask where to save instead; the tab then points to the new file, so later saves work.
+                    toast("No write access to the original file. Pick where to save it.")
+                    saveAs(d, then)
                 } else if (!silent) {
                     MaterialAlertDialogBuilder(this)
                         .setTitle("Couldn't save")
