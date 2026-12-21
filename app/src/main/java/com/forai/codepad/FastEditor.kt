@@ -24,7 +24,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
-import android.widget.Toast
 import java.util.regex.Pattern
 import kotlin.math.ceil
 import kotlin.math.max
@@ -1027,7 +1026,7 @@ class FastEditor @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val t = selectedText()
         if (t.isEmpty()) return
         if (t.length > 400_000) {
-            Toast.makeText(context, "Selection is too large to copy", Toast.LENGTH_SHORT).show()
+            UndoToast.toast(context, "Selection is too large to copy")
             return
         }
         clip().setPrimaryClip(ClipData.newPlainText("CodePad", t))

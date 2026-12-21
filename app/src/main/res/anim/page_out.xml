@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page closes: it sinks by 1/5 of the screen height while fading out (Motion.EXIT / FADE_OUT). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_slow_in"
+    android:zAdjustment="top">
+    <translate
+        android:duration="200"
+        android:fromYDelta="0"
+        android:toYDelta="20%p" />
+    <alpha
+        android:duration="160"
+        android:fromAlpha="1"
+        android:toAlpha="0" />
+</set>

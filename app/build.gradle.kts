@@ -12,13 +12,15 @@ android {
     val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     // Set codepad.minify=false in gradle.properties to build an unshrunk release.
     val minify = (findProperty("codepad.minify") as String?) != "false"
+    // Bumped by 1 in gradle.properties with every delivery.
+    val patch = (findProperty("codepad.patch") as String?) ?: "4"
 
     defaultConfig {
         applicationId = "com.forai.codepad"
         minSdk = 28
         targetSdk = 37
         versionCode = runNumber
-        versionName = "2.3." + runNumber
+        versionName = "2." + patch + "." + runNumber
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

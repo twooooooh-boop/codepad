@@ -383,14 +383,19 @@
                     android:layout_weight="1"
                     android:orientation="vertical" />
 
-                <ListView
-                    android:id="@+id/explorer_list"
+                <com.forai.codepad.ThumbFrame
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:divider="@null"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp" />
+                    android:layout_weight="1">
+
+                    <ListView
+                        android:id="@+id/explorer_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:divider="@null"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp" />
+                </com.forai.codepad.ThumbFrame>
             </LinearLayout>
         </FrameLayout>
 
@@ -465,21 +470,26 @@
                 android:textSize="15sp" />
         </LinearLayout>
 
-        <ScrollView
-            android:id="@+id/output_scroll"
+        <com.forai.codepad.ThumbFrame
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <TextView
-                android:id="@+id/output_text"
+            <ScrollView
+                android:id="@+id/output_scroll"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:padding="10dp"
-                android:textIsSelectable="true"
-                android:textSize="12sp"
-                android:typeface="monospace" />
-        </ScrollView>
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:id="@+id/output_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="10dp"
+                    android:textIsSelectable="true"
+                    android:textSize="12sp"
+                    android:typeface="monospace" />
+            </ScrollView>
+        </com.forai.codepad.ThumbFrame>
     </LinearLayout>
 
     <View

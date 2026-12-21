@@ -10,29 +10,16 @@ import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.security.MessageDigest
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : PageActivity() {
 
     private lateinit var cfg: AppSettings
     private lateinit var theme0: EditorTheme
     private lateinit var content: LinearLayout
     private lateinit var cards: Ui.Cards
-
-    private val exportLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            if (uri != null) doExport(uri)
-        }
-
-    private val importLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) doImport(uri)
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         theme0 = Ui.resolveTheme(this)
@@ -46,6 +33,21 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = Ui.dp(this, v)
+
+    private var resumedOnce = false
+
+    override fun onResume() {
+        super.onResume()
+        if (resumedOnce) {
+            // coming back from another page (for example a restore changed the settings)
+            if (Ui.resolveTheme(this).name != theme0.name) {
+                recreate()
+                return
+            }
+            render()
+        }
+        resumedOnce = true
+    }
 
     // ------------------------------------------------------------------ screen
 
@@ -130,7 +132,7 @@ class SettingsActivity : AppCompatActivity() {
 
         cards.header("Extensions")
         cards.clickRow("Plugins", "Runners, snippets, commands and scripts") {
-            startActivity(Intent(this, PluginsActivity::class.java))
+            Nav.open(this, PluginsActivity::class.java)
         }
 
         cards.header("Appearance")
@@ -173,11 +175,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         cards.header("Backup")
-        cards.clickRow("Export settings", "Save every preference as a JSON file") {
-            exportLauncher.launch("codepad-settings.json")
-        }
-        cards.clickRow("Import settings", "Load a JSON file made by Export") {
-            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        cards.clickRow("Backup & restore", BackupFormat.lastBackupText(this)) {
+            Nav.open(this, BackupActivity::class.java)
         }
         cards.clickRow("Reset all settings", "Back to factory defaults") {
             MaterialAlertDialogBuilder(this)
@@ -350,31 +349,7 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    // ------------------------------------------------------------------ backup
-
-    private fun doExport(uri: Uri) {
-        try {
-            val out = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("Cannot write file")
-            out.use { it.write(cfg.exportJson().toByteArray(Charsets.UTF_8)) }
-            toast("Settings exported")
-        } catch (e: Exception) {
-            toast("Export failed: " + (e.message ?: "unknown error"))
-        }
-    }
-
-    private fun doImport(uri: Uri) {
-        try {
-            val ins = contentResolver.openInputStream(uri) ?: throw java.io.IOException("Cannot read file")
-            val text = ins.use { String(it.readBytes(), Charsets.UTF_8) }
-            val n = cfg.importJson(text)
-            toast("Imported $n settings")
-            recreate()
-        } catch (e: Exception) {
-            toast("Import failed: " + (e.message ?: "invalid file"))
-        }
-    }
-
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        UndoToast.toast(this, msg)
     }
 }

@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.android.material.button.MaterialButton
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SwitchCompat
@@ -64,6 +65,39 @@ object Ui {
         sw.trackTintList = ColorStateList(states, intArrayOf(alpha(t.accent, 0x66), alpha(t.barFg, 0x40)))
     }
 
+    /** Black or white, whichever is easier to read on [bg]. */
+    fun onColor(bg: Int): Int {
+        val lum = (0.299 * android.graphics.Color.red(bg) + 0.587 * android.graphics.Color.green(bg) +
+                0.114 * android.graphics.Color.blue(bg)) / 255.0
+        return if (lum > 0.6) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    }
+
+    /** Filled main-action button in the editor theme's accent colour (or [fill] when given). */
+    fun primaryButton(ctx: Context, t: EditorTheme, text: String, fill: Int = t.accent): MaterialButton {
+        val b = MaterialButton(ctx)
+        b.text = text
+        b.isAllCaps = false
+        b.cornerRadius = dp(ctx, 12)
+        b.minimumHeight = dp(ctx, 48)
+        val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf())
+        b.backgroundTintList = ColorStateList(states, intArrayOf(alpha(t.fg, 0x1F), fill))
+        b.setTextColor(ColorStateList(states, intArrayOf(alpha(t.fg, 0x61), onColor(fill))))
+        return b
+    }
+
+    /** Outlined secondary button. */
+    fun outlinedButton(ctx: Context, t: EditorTheme, text: String, color: Int = t.accent): MaterialButton {
+        val b = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+        b.text = text
+        b.isAllCaps = false
+        b.cornerRadius = dp(ctx, 12)
+        b.minimumHeight = dp(ctx, 48)
+        val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf())
+        b.setTextColor(ColorStateList(states, intArrayOf(alpha(t.fg, 0x61), color)))
+        b.strokeColor = ColorStateList(states, intArrayOf(alpha(t.fg, 0x1F), color))
+        return b
+    }
+
     class Screen(val root: LinearLayout, val content: LinearLayout)
 
     /** A full-screen page: top bar with a back arrow, then a scrolling content column. */
@@ -82,7 +116,7 @@ object Ui {
         back.setColorFilter(t.barFg)
         back.setPadding(dp(a, 16), dp(a, 16), dp(a, 16), dp(a, 16))
         back.contentDescription = "Back"
-        back.setOnClickListener { a.finish() }
+        back.setOnClickListener { if (NavGuard.allow()) a.finish() }
         bar.addView(back, LinearLayout.LayoutParams(dp(a, 56), dp(a, 56)))
 
         val tv = TextView(a)
@@ -102,7 +136,10 @@ object Ui {
         content.orientation = LinearLayout.VERTICAL
         content.setPadding(dp(a, 12), dp(a, 4), dp(a, 12), dp(a, 28))
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        val thumb = ThumbFrame(a)
+        thumb.thumbColor = t.fg
+        thumb.addView(scroll, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(thumb, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())

@@ -36,7 +36,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -226,6 +225,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        UndoToast.detach(this)
         super.onPause()
         syncActive()
         if (prefs.getBoolean("autosave", false)) {
@@ -241,7 +241,47 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         syncPlugins()
         applySettings()
+        UndoToast.attach(this, edTheme, 72)
+        openIncomingDrafts()
+        runAutoBackup()
         checkExternalChange()
+    }
+
+    /** Unsaved files that a backup restore left waiting open here as new tabs. */
+    private fun openIncomingDrafts() {
+        val list = IncomingDrafts.pending(this)
+        if (list.isEmpty()) return
+        var last: Doc? = null
+        for (e in list) {
+            val nm = if (e.name.isBlank() || e.name.startsWith("Untitled-")) "Untitled-" + (untitledCounter++) else e.name
+            val d = Doc(null, nm)
+            d.content = e.text
+            d.loaded = true
+            if (e.text.isNotEmpty()) d.undo.forceModified()
+            docs.add(d)
+            last = d
+        }
+        rebuildTabs()
+        last?.let { activate(it) }
+        store.save(docs, max(0, docs.indexOf(active)))
+        IncomingDrafts.clear(this)
+        toast("Restored " + list.size + (if (list.size == 1) " unsaved file" else " unsaved files"))
+    }
+
+    private var lastAutoCheck = 0L
+
+    /** Automatic backup (if switched on and due). Runs when the app is opened, off the main thread. */
+    private fun runAutoBackup() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (lastAutoCheck != 0L && now - lastAutoCheck < 60_000L) return
+        lastAutoCheck = now
+        val app = applicationContext
+        io.execute {
+            val r = AutoBackup.runIfDue(app)
+            if (r == AutoBackup.Outcome.FAILED) {
+                ui.post { UndoToast.toast(this, "Automatic backup failed. Check the backup folder.", UndoToast.Kind.ERROR) }
+            }
+        }
     }
 
     private fun checkExternalChange() {
@@ -395,6 +435,7 @@ class MainActivity : AppCompatActivity() {
         for (b2 in viewerButtons) b2.setTextColor(t.barFg)
         viewer.setTheme(t)
         outputPanel.setBackgroundColor(t.gutterBg)
+        if (::outputScroll.isInitialized) (outputScroll.parent as? ThumbFrame)?.thumbColor = t.fg
         outputText.setTextColor(t.fg)
         outputTitle.setTextColor(t.barFg)
         for (v in outputButtons) v.setTextColor(t.barFg)
@@ -525,7 +566,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val hideBadge = Runnable {
-        zoomBadge?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction { zoomBadge?.visibility = View.GONE }?.start()
+        zoomBadge?.animate()?.alpha(0f)?.setDuration(Motion.SMALL)?.withEndAction { zoomBadge?.visibility = View.GONE }?.start()
     }
 
     /** Our own live zoom readout: the number counts from the old value to the new one. */
@@ -729,13 +770,13 @@ class MainActivity : AppCompatActivity() {
             R.id.m_share -> shareText()
             R.id.m_tools -> showTools()
             R.id.m_bracket -> if (!editor.jumpToMatchingBracket()) toast("No matching bracket here")
-            R.id.m_settings -> startActivity(Intent(this, SettingsActivity::class.java))
+            R.id.m_settings -> Nav.open(this, SettingsActivity::class.java)
             R.id.m_run -> runActive()
             R.id.m_runwith -> runActive(true)
             R.id.m_output -> outputPanel.visibility = if (outputPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             R.id.m_palette -> showPalette()
             R.id.m_snippet -> pickSnippet()
-            R.id.m_plugins -> startActivity(Intent(this, PluginsActivity::class.java))
+            R.id.m_plugins -> Nav.open(this, PluginsActivity::class.java)
         }
         return true
     }
@@ -2436,12 +2477,12 @@ class MainActivity : AppCompatActivity() {
                 val viewport = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
                 PreviewActivity.html = if (content.contains("viewport", ignoreCase = true)) content else viewport + content
                 PreviewActivity.title = d.name
-                startActivity(Intent(this, PreviewActivity::class.java))
+                Nav.open(this, PreviewActivity::class.java)
             }
             RunnerType.PREVIEW_MD -> {
                 PreviewActivity.html = Markdown.toHtml(content)
                 PreviewActivity.title = d.name
-                startActivity(Intent(this, PreviewActivity::class.java))
+                Nav.open(this, PreviewActivity::class.java)
             }
         }
     }
@@ -2688,7 +2729,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ helpers
 
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        UndoToast.toast(this, msg)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

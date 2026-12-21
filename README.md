@@ -51,3 +51,13 @@ Zoom (v16): pinch or Font size +/- keeps the text position in the fast editor, C
 Fast editor (v15): documents of 300 KB or more open in FastEditor, a custom view with its own text engine (gap buffer + line index,
 only visible lines are drawn, no word wrap, no syntax colours yet). Typing and scrolling cost the same at any file size.
 Smaller documents keep the classic editor. Turn it off with the "fast_editor" boolean preference (default true).
+
+Backup, navigation, toast, scroller (v4 of the new numbering, version 2.4):
+- Settings > Backup & restore: export a backup (.json, optional password) or a readable .zip, restore with a preview
+  (Merge or Replace, safety copy and Undo), and automatic backups into a folder you pick (runs when the app is opened).
+  Old "Export settings" files still import. A backup holds settings, plugins and unsaved files.
+- One animation set (Motion), pages rise and sink, double taps on page buttons are ignored (NavGuard).
+- One message bar (UndoToast) with Undo and swipe to dismiss; the Android Toast is only a fallback.
+- A thin fast scroller (ThumbFrame) on Settings pages, the Explorer list and the Output panel.
+- No background service is needed (the app has no long-running work of its own).
+

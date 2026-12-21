@@ -8,14 +8,13 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
-class PluginsActivity : AppCompatActivity() {
+class PluginsActivity : PageActivity() {
 
     private lateinit var mgr: PluginManager
     private lateinit var theme0: EditorTheme
@@ -163,7 +162,7 @@ class PluginsActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        UndoToast.toast(this, msg)
     }
 
     companion object {

@@ -24,6 +24,21 @@ class AppSettings(ctx: Context) {
             PairDef("`", "`")
         )
 
+        /** Names of the values in a settings JSON file (see exportJson). */
+        private val JSON_KEYS = listOf(
+            "theme", "fontSize", "startZoom", "zoomStep", "wordWrap", "lineNumbers", "autoIndent", "tabSize", "useSpaces",
+            "autoSaveOnExit", "autoClose", "bracketMatching", "indentGuides", "showWhitespace", "smoothCaret",
+            "smoothSelection", "smartBackspace", "trimTrailingOnSave", "finalNewlineOnSave", "autoClosePairs"
+        )
+
+        /** How many values in [json] are settings CodePad recognises. Changes nothing. */
+        fun countKnown(json: String): Int {
+            val o = JSONObject(json)
+            var n = 0
+            for (k in JSON_KEYS) if (o.has(k)) n++
+            return n
+        }
+
         private val KEYS = listOf(
             "theme", "font", "startzoom", "zoomstep", "wrap", "lines", "indent", "tabsize", "spaces", "autosave",
             "autoclose", "bracket", "guides", "trim", "finalnl", "pairs", "ws", "pairbs", "smoothcaret", "smoothsel"

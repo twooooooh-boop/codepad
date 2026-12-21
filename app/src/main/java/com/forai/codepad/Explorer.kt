@@ -219,6 +219,7 @@ class Explorer(
 
     fun applyTheme(theme: EditorTheme) {
         t = theme
+        (list.parent as? ThumbFrame)?.thumbColor = t.fg
         panel.setBackgroundColor(t.gutterBg)
         title.setTextColor(t.fg)
         for (b in headerIcons) b.setColorFilter(t.barFg)
@@ -250,7 +251,7 @@ class Explorer(
     fun show() {
         isOpen = true
         panel.visibility = View.VISIBLE
-        panel.animate().translationX(0f).setDuration(190).start()
+        panel.animate().translationX(0f).setDuration(Motion.ENTER).setInterpolator(Motion.EASING).start()
         handle.text = "›"
         buildEmpty()
         val r = root
@@ -259,7 +260,7 @@ class Explorer(
 
     fun hide() {
         isOpen = false
-        panel.animate().translationX(panelW.toFloat()).setDuration(190).withEndAction {
+        panel.animate().translationX(panelW.toFloat()).setDuration(Motion.EXIT).setInterpolator(Motion.EASING).withEndAction {
             if (!isOpen) panel.visibility = View.INVISIBLE
         }.start()
         handle.text = "‹"
