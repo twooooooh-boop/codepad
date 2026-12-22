@@ -64,6 +64,11 @@
             android:label="Preview" />
 
         <activity
+            android:name=".TableActivity"
+            android:exported="false"
+            android:label="Table" />
+
+        <activity
             android:name=".BackupActivity"
             android:exported="false"
             android:label="Backup and restore"

@@ -245,6 +245,10 @@ class MainActivity : AppCompatActivity() {
         openIncomingDrafts()
         runAutoBackup()
         checkExternalChange()
+        TableActivity.result?.let { (id, text) ->
+            TableActivity.result = null
+            if (active?.id == id) editor.replaceAllText(text)
+        }
     }
 
     /** Unsaved files that a backup restore left waiting open here as new tabs. */
@@ -2429,6 +2433,15 @@ class MainActivity : AppCompatActivity() {
     private fun runActive(forceChoose: Boolean = false) {
         val d = active ?: return
         syncActive()
+        if (TableActivity.handles(d.name)) {
+            if (d.viewer || d.content.length > 2_000_000) {
+                toast("File is too large for table view")
+                return
+            }
+            TableActivity.data = TableData(d.id, d.name, d.content)
+            Nav.open(this, TableActivity::class.java)
+            return
+        }
         val rs = plugins.runnersFor(d.name, d.lang.name)
         if (rs.isEmpty()) {
             toast("No runner for " + d.lang.name + ". Install one in Plugins.")
